@@ -2448,6 +2448,19 @@ function addStep(step) {
   rs.steps.push(step);
   saveRunSheet(rs);
   pushFeed(`節目單加入：${RS_KIND[step.kind]}　${step.label}`, 'ev-plan');
+  showRunSheetToast(`✓ 已加入節目單（第 ${rs.steps.length} 項）：${step.label}`);
+}
+
+let rsToastTimer = null;
+/** 節目單在另一個分頁，按了「加入節目單」畫面不會變：跳一則提示說加進去了、排在第幾項 */
+function showRunSheetToast(text) {
+  const el = $('#rs-toast');
+  el.hidden = true;            // 連按時重新播一次滑入
+  el.textContent = text;
+  void el.offsetWidth;
+  el.hidden = false;
+  clearTimeout(rsToastTimer);
+  rsToastTimer = setTimeout(() => { el.hidden = true; }, 2500);
 }
 
 const STEP_BUILDERS = {

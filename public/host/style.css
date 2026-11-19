@@ -941,3 +941,17 @@ td.export { white-space: nowrap; }
 .autohost-panel:has(#btn-autohost[aria-pressed="true"]) { border-color: var(--teal); }
 #btn-autohost { width: auto; }
 #btn-autohost[aria-pressed="true"] { border-color: var(--teal); color: var(--teal-ink); background: #EAF4F2; }
+
+/* ── 加入節目單的提示 ─────────────────────────────────── */
+.rs-toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+  z-index: 50; margin: 0; max-width: min(90vw, 520px);
+  padding: 12px 18px; border-radius: 10px;
+  background: var(--ink); color: var(--surface);
+  font-size: 15px; font-weight: 700; line-height: 1.4;
+  box-shadow: 0 6px 20px rgba(47, 42, 38, .25);
+  animation: rs-toast-in .18s ease-out;
+}
+.rs-toast[hidden] { display: none; }
+@keyframes rs-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+@media (prefers-reduced-motion: reduce) { .rs-toast { animation: none; } }
