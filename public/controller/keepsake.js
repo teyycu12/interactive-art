@@ -25,11 +25,13 @@ import { encounterLabel } from '/shared/encounters.js';
  * box 對話框頂端；status 狀態欄頂端。
  */
 export const KEEPSAKE_FORMATS = {
-  story: { W: 1080, H: 1920, s: 1, box: 220, horizon: 880, back: 1090, front: 1468, status: 1510, rows: 3 },
+  story: { W: 1080, H: 1920, s: 1, box: 220, horizon: 880, back: 1090, front: 1468, status: 1510, rows: 4 },
   post: { W: 1080, H: 1350, s: 0.8, box: 40, horizon: 520, back: 650, front: 962, status: 1010, rows: 2 },
 };
 const INK = '#141210';
 const WHITE = '#FFFDF7';
+/** 黑框裡字的硬陰影：比黑底亮一階才看得到（陰影用黑色，在黑框上等於沒有） */
+const SHADE = '#544A40';
 const FONT = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 
 /**
@@ -168,16 +170,22 @@ function seeded(str) {
  * 像素感交給場景、角色、對話框與小圖示；英數用 Silkscreen —— 它本身就是像素字型，放大照樣清楚。
  * @returns {number} 實際畫出的寬度
  */
-function pixelText(g, str, x, y, { base = 16, scale = 3, color = INK, align = 'left', font = FONT, weight = 700, maxW = Infinity } = {}) {
+function pixelText(g, str, x, y, { base = 16, scale = 3, color = INK, align = 'left', font = FONT, weight = 700, maxW = Infinity, shadow = null } = {}) {
   const px = base * scale;
   const cjk = !font.includes('Silkscreen');
   g.font = `${cjk ? Math.max(weight, 700) : weight} ${px}px ${font}`;
   let s = String(str);
   if (g.measureText(s).width > maxW) s = clip(g, s, maxW);
   const w = g.measureText(s).width;
-  g.fillStyle = color;
   g.textAlign = align;
   g.textBaseline = 'top';
+  // 硬陰影：往右下錯開一格、不模糊，像老遊戲對話框裡的字
+  if (shadow) {
+    const o = Math.max(3, Math.round(px / 14));
+    g.fillStyle = shadow;
+    g.fillText(s, Math.round(x) + o, Math.round(y + px * 0.1) + o);
+  }
+  g.fillStyle = color;
   g.fillText(s, Math.round(x), Math.round(y + px * 0.1));
   g.textAlign = 'left';
   return w;
@@ -197,11 +205,11 @@ function pixelBox(g, x, y, w, h, { fill = INK, line = WHITE, u = 6 } = {}) {
 
 /**
  * @param {{name: string, avatar: object, persona: object|null, score?: number,
- *          peers: {name: string, avatar: object|null, via?: string[]}[], eventName?: string,
+ *          peers: {name: string, avatar: object|null, via?: string[]}[], eventName?: string, minutes?: number|null,
  *          format?: 'story'|'post'}} me
  * @returns {Promise<HTMLCanvasElement>}
  */
-export async function makeKeepsake({ name, avatar, persona, peers, score = 0, eventName = '', format = 'story' }) {
+export async function makeKeepsake({ name, avatar, persona, peers, score = 0, minutes = null, eventName = '', format = 'story' }) {
   const F = KEEPSAKE_FORMATS[format] ?? KEEPSAKE_FORMATS.story;
   const { W, H, s: S } = F;
   const T = THEMES[persona?.id] ?? THEMES.none;
@@ -315,14 +323,14 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, ev
   pixelText(g, eventName || 'PixelAir', tx, F.box + 44, eventName
     ? { base: 17, scale: 2, color: T.accent, maxW: bw0 - 120 }
     : { base: 12, scale: 3, color: T.accent, font: 'Silkscreen, monospace' });
-  pixelText(g, `${name} 的今天`, tx, F.box + 104, { base: 16, scale: 3, color: WHITE, maxW: bw0 - 120 });
+  pixelText(g, `${name} 的今天`, tx, F.box + 104, { base: 16, scale: 3, color: WHITE, maxW: bw0 - 120, shadow: SHADE });
   const n = named.length;
   if (n > 0) {
-    const lead = pixelText(g, '遇見了', tx, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE });
-    const num = pixelText(g, String(n), tx + lead + 18, F.box + bh0 - 156, { base: 20, scale: 6, color: T.accent, font: 'Silkscreen, monospace' });
-    pixelText(g, '個人！', tx + lead + num + 30, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE });
+    const lead = pixelText(g, '遇見了', tx, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE, shadow: SHADE });
+    const num = pixelText(g, String(n), tx + lead + 18, F.box + bh0 - 156, { base: 20, scale: 6, color: T.accent, font: 'Silkscreen, monospace', shadow: SHADE });
+    pixelText(g, '個人！', tx + lead + num + 30, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE, shadow: SHADE });
   } else {
-    pixelText(g, '今天我來過這裡！', tx, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE });
+    pixelText(g, '今天我來過這裡！', tx, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE, shadow: SHADE });
   }
   // 對話框右下角的「繼續」小三角（RPG 的那個▼）
   g.fillStyle = T.accent;
@@ -337,10 +345,11 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, ev
   const rows = [];
   if (persona) rows.push(['人格', `${persona.name}・${persona.style}`, persona.id]);
   if (tally[0]) rows.push(['最常', `${encounterLabel([tally[0].id])} ×${tally[0].count}`, tally[0].id]);
+  if (minutes > 0) rows.push(['在場', minutes >= 60 ? `${Math.floor(minutes / 60)} 小時 ${minutes % 60} 分` : `${minutes} 分鐘`]);
   if (score > 0) rows.push(['分數', `${score}`]);
   if (!rows.length) rows.push(['狀態', '初次登場']);
   const shown = rows.slice(0, F.rows);
-  const rowH = 72;
+  const rowH = shown.length > 3 ? 60 : 72;
   const sh = Math.round((Math.max(shown.length, 2) * rowH + 84) / U) * U;
   pixelBox(g, bx0, F.status, bw0, sh);
   // QR：白底（安靜區 3 格）壓在框的右側，模組本身就是方塊，跟整張卡同一種顆粒
@@ -363,7 +372,7 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, ev
   shown.forEach(([k, v, icon], i) => {
     const ry = F.status + 46 + i * rowH;
     pixelText(g, k, tx, ry, { base: 14, scale: 3, color: T.sky[0] });
-    const vw = pixelText(g, v, valueRight, ry, { base: 14, scale: 3, color: WHITE, align: 'right', maxW: valueRight - tx - 150 });
+    const vw = pixelText(g, v, valueRight, ry, { base: 14, scale: 3, color: WHITE, align: 'right', maxW: valueRight - tx - 150, shadow: SHADE });
     // 數值左邊一個像素小圖（人格動物、互動圖示）
     let left = valueRight - vw;
     if (icon && SPRITES[icon]) {

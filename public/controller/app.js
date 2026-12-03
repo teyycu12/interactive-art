@@ -172,7 +172,33 @@ const LS = {
   name: 'pixelair.name',
   avatar: 'pixelair.avatar',
   entry: 'pixelair.entry',
+  /** 今天第一次進場的時間（紀念卡的「在場」）：{userId, day, at} */
+  firstSeen: 'pixelair.firstSeen',
 };
+
+/**
+ * 記下今天第一次進場的時間。重新整理、斷線重連都接回同一個角色，所以只在換了角色或換了一天時重記；
+ * 存在手機上，不必多一個伺服器欄位。
+ */
+function markFirstSeen(userId) {
+  const day = new Date().toDateString();
+  try {
+    const old = JSON.parse(localStorage.getItem(LS.firstSeen) || 'null');
+    if (old?.userId === userId && old.day === day && Number.isFinite(old.at)) return;
+    localStorage.setItem(LS.firstSeen, JSON.stringify({ userId, day, at: Date.now() }));
+  } catch { /* 略：無痕模式存不了就不寫在場時間 */ }
+}
+
+/** 今天在場幾分鐘；不知道就回 null */
+function minutesToday() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS.firstSeen) || 'null');
+    if (!v || v.day !== new Date().toDateString() || !Number.isFinite(v.at)) return null;
+    return Math.max(1, Math.round((Date.now() - v.at) / 60_000));
+  } catch {
+    return null;
+  }
+}
 
 /** 角色外觀：拍照生成或換裝組出來的 {source:'CV', textures}；之前進過場的人可能是舊的 token 外觀 */
 let config = null;
@@ -1693,6 +1719,7 @@ async function showKeepsake(format) {
         persona: PERSONA_RESULT_MAP[personaAnswers?.resultId] ?? null,
         peers: lastPeers,
         score: myScore,
+        minutes: minutesToday(),
         eventName,
         format,
       });
@@ -1890,6 +1917,7 @@ function connect() {
         if (msg.rejoinToken) localStorage.setItem(LS.rejoinToken, msg.rejoinToken);
       } catch { /* 略 */ }
       myId = msg.userId;
+      markFirstSeen(msg.userId);
       // 聊天紀錄跟著角色走：接回同一個角色就接回對話，換了新角色就清掉舊的
       chatLog.setOwner(msg.userId);
       chatLog.dropOthers();
