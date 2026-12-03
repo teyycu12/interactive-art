@@ -658,6 +658,17 @@
         <img id="join-qr-host-img" alt="進場 QR Code">
         <p class="hint tiny" id="join-qr-host-url"></p>
       </div>
+      <!-- 體育館籃框上方的記分牌：只有有投籃的場景才出現 -->
+      <button class="btn-ghost sp-join" id="btn-hoops-board" aria-pressed="true" hidden
+              title="體育館籃框上方的進球、助攻記分牌。想讓大家專心在任務上時可以先收起來">籃球記分牌：顯示</button>
+      <!-- 頒獎台（server/awards.js）：活動最後按一次開始、再按一次結束。
+           名次取場上還在的人（跟排行榜同一份），結束後前三名頭上戴金、銀、銅皇冠 -->
+      <div class="sp-awards">
+        <button class="btn-primary" id="btn-awards" title="大螢幕升起頒獎台，依第 3、2、1 名的順序請前三名上台">🏆 開始頒獎</button>
+        <button class="btn-ghost" id="btn-awards-clear" hidden title="拿掉前三名頭上的皇冠">拿掉皇冠</button>
+      </div>
+      <p class="hint tiny" id="awards-status" role="status" aria-live="polite" hidden></p>
+      <p class="err" id="awards-err" hidden role="alert" aria-live="assertive"></p>
       <!-- 大合照：原本在「場景與合照」分頁。所有角色轉向鏡頭，就定位後自動拍。
            站位兩種：原地（記錄大家自己走出來的樣子）或依互動排位（server/photoLayout.js） -->
       <label class="sp-arrange">
@@ -701,5 +712,7 @@
 </section>
 
 <script type="module" src="host.js"></script>
+  <!-- 「加入節目單」成功的提示：節目單在另一個分頁，按下去畫面不會變，沒有這則會以為沒按到 -->
+  <p class="rs-toast" id="rs-toast" role="status" aria-live="polite" hidden></p>
 </body>
 </html>

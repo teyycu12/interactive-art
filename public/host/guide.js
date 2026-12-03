@@ -92,8 +92,9 @@ export const GUIDES = [
     ],
   },
   {
-    id: 'wrap', screen: 'console', title: '收尾', desc: '拍大合照、下載紀錄',
+    id: 'wrap', screen: 'console', title: '收尾', desc: '頒獎、拍大合照、下載紀錄',
     steps: [
+      { target: '#btn-awards', title: '頒獎', body: '按「🏆 開始頒獎」，大螢幕會升起頒獎台，依第 3、2、1 名的順序請前三名上台。再按一次結束，前三名會戴上皇冠。' },
       { target: '#photo-arrange', title: '選合照站位', body: '「原地拍」是大家站在哪就拍在哪；「依互動排位」會把互動最多的人排在中間。' },
       { target: '#btn-photo', title: '拍大合照', body: '所有角色會轉向鏡頭、排好隊形後自動拍。拍完大螢幕會出現下載 QR，大家可以用手機存。' },
       { tab: 'people', target: panelOf('#btn-report-people'), title: '下載活動紀錄', body: '參與者名單和活動紀錄都可以用 Excel 打開。' },

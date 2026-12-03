@@ -14,6 +14,7 @@ import { EV, STAGE, MAX_SPEED, QUIZ_CHOICES, QUIZ_PHASE, EMOTE_GLYPH, MISSION_TY
 import { avatarImage as buildAvatarImage } from '/shared/avatarSprite.js';
 import { OBSTACLES, PROPS, setSceneTheme } from '/shared/scene.js';
 import { hoopsFor } from '/shared/hoops.js';
+import { CROWN_COLORS, drawCrown, drawCrownOn } from '/shared/crown.js';
 import { WORDCLOUD } from '/shared/wordcloud.js';
 import { createScene, pinnedSceneId } from './scenes/registry.js';
 import { DEFAULT_THEME, isThemeId, THEME_MAP } from '/shared/themes.js';
@@ -60,6 +61,8 @@ if (PREVIEW) { document.documentElement.classList.add('is-preview'); sfx.setEnab
 
 /** 右下角積分排行：主辦端可以關掉（不想讓全場比分數時），有人得分才出現 */
 let ranksOn = true;
+/** 體育館籃框上方的記分牌（主辦端可以收起來） */
+let hoopsBoardOn = true;
 let ranksCount = 0;
 const syncRanks = () => { document.getElementById('ranks').hidden = !ranksOn || ranksCount === 0; };
 
@@ -70,6 +73,7 @@ function applySettings(settings) {
   sfx.setEnabled(!PREVIEW && settings.sound !== false);
   ranksOn = settings.ranks !== false;
   syncRanks();
+  hoopsBoardOn = settings.hoopsBoard !== false;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -287,6 +291,10 @@ function connect() {
       case EV.SCREEN_SETTINGS:
         applySettings(msg.settings);
         showJoinQr(msg.joinQr);
+        break;
+
+      case EV.AWARDS_STATE:
+        onAwardsState(msg);
         break;
 
 
@@ -1065,12 +1073,15 @@ function drawFrame(now) {
     const key = decodeKeys.get(a.id);
     if (key) drawDecodeKey(pos, height, key);
     if (hoops.holders.has(a.id) && !ballInFlightFrom(a.id, now)) drawHeldBall(pos, height);
+    const crown = crowns.get(a.id);
+    if (crown) drawCrownOn(ctx, pos, height, crown, now);
   }
 
   drawGatherLabels();
   drawHoopsLabel();
   drawBallFlights(now, frames);
   drawTopicBubbles(now);
+  drawAwards(now, time);
 
   if (debug) updateHud();
 }
@@ -1403,7 +1414,7 @@ function drawBallFlights(now, frames) {
 
 /** 籃框上方的牌子：全場進球、助攻，還有目前分數最高的人 */
 function drawHoopsLabel() {
-  if (!hoops.active || !hoops.totals) return;
+  if (!hoopsBoardOn || !hoops.active || !hoops.totals) return;
   const court = hoopsFor(sceneId);
   if (!court) return;
   // 掛在籃框區上方的牆上（左半邊，避開籃板）：沒有人站得到那裡。
@@ -1804,3 +1815,178 @@ function placeWords(words, sizeFor, W, H, { allowSkip = false } = {}) {
 }
 
 addEventListener('resize', () => { if (!wcEl.hidden) layoutWordCloud(); });
+
+// ── 頒獎台（server/awards.js）─────────────────────────────────
+// 主辦端按「開始頒獎」：整個場景壓暗，中間升起頒獎台，依第 3、2、1 名的順序請角色上台。
+// 按「結束頒獎」：頒獎台收起，前三名回到場上，頭上一直戴著皇冠。
+// 畫在角色畫布的最上層而不是另開一層 DOM：上台的就是場上那個角色本人（同一張貼圖、同一套畫法）。
+
+/** @type {{phase: string, winners: {id: string, name: string, score: number, rank: number, place: number}[]}} */
+let awardsView = { phase: 'off', winners: [] };
+let awardsShownAt = 0;
+/** 戴皇冠的人 → 第幾名（1 金、2 銀、3 銅） @type {Map<string, number>} */
+const crowns = new Map();
+/** 這次頒獎已經播過音效的名次，避免每一幀都響 */
+const awardsCued = new Set();
+
+const PODIUM = {
+  // 依第 3、2、1 名上台：留懸念，最後才揭曉冠軍
+  order: [3, 2, 1],
+  firstMs: 900,        // 頒獎台升起後，第一個人上台前的空檔
+  stepMs: 1600,        // 每一位之間
+  popMs: 380,          // 上台時從上面落下來的時間
+  rise: { 1: 0.30, 2: 0.22, 3: 0.16 },   // 台子高度（畫面高度的比例）
+  slot: { 1: 0, 2: -1, 3: 1 },           // 2、1、3 的經典排法
+};
+
+function onAwardsState(msg) {
+  const wasShowing = awardsView.phase === 'show';
+  awardsView = { phase: msg.phase === 'show' ? 'show' : 'off', winners: Array.isArray(msg.winners) ? msg.winners : [] };
+  if (awardsView.phase === 'show' && !wasShowing) {
+    awardsShownAt = performance.now();
+    awardsCued.clear();
+  }
+  crowns.clear();
+  for (const c of msg.crowns ?? []) crowns.set(c.id, c.place);
+  // 頒獎台蓋住整個畫面，右下角的排行榜不該浮在它上面
+  document.getElementById('ranks').classList.toggle('under-awards', awardsView.phase === 'show');
+}
+
+/** 第 place 名什麼時候上台（相對於頒獎台升起）。空著的台子不占時間 */
+const revealAtOf = (place, places) =>
+  PODIUM.firstMs + PODIUM.order.filter((p) => places.has(p)).indexOf(place) * PODIUM.stepMs;
+
+function drawAwards(now, time) {
+  if (awardsView.phase !== 'show') return;
+  const W = innerWidth;
+  const H = innerHeight;
+  const t = now - awardsShownAt;
+  const fadeIn = Math.min(1, t / 400);
+
+  ctx.save();
+  ctx.fillStyle = `rgba(28,25,22,${0.72 * fadeIn})`;
+  ctx.fillRect(0, 0, W, H);
+
+  // 標題
+  ctx.globalAlpha = fadeIn;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FAF8F5';
+  ctx.font = `800 ${Math.round(H * 0.07)}px system-ui, "Noto Sans TC", sans-serif`;
+  ctx.fillText('🏆 頒獎典禮', W / 2, H * 0.1);
+  ctx.globalAlpha = 1;
+
+  const blockW = Math.min(W * 0.22, H * 0.36);
+  const gap = blockW * 0.06;
+  const floor = H * 0.95;
+  const charH = H * 0.34;
+  // 台子從地面升起
+  const grow = easeOut(Math.min(1, t / 700));
+
+  // 同名次的人站在同一個台子上（並列第 1 時沒有第 2 名，銀色台子空著）
+  const byPlace = new Map();
+  for (const w of awardsView.winners) {
+    if (!byPlace.has(w.place)) byPlace.set(w.place, []);
+    byPlace.get(w.place).push(w);
+  }
+  for (const place of [3, 2, 1]) {
+    const cx = W / 2 + PODIUM.slot[place] * (blockW + gap);
+    const top = floor - H * PODIUM.rise[place] * grow;
+    const x = cx - blockW / 2;
+    const group = byPlace.get(place) ?? [];
+
+    // 台子（沒有人的台子畫淡一點）
+    ctx.globalAlpha = group.length ? 1 : 0.45;
+    ctx.fillStyle = CROWN_COLORS[place];
+    ctx.strokeStyle = 'rgba(47,42,38,.9)';
+    ctx.lineWidth = Math.max(2, blockW * 0.015);
+    ctx.fillRect(x, top, blockW, floor - top);
+    ctx.strokeRect(x, top, blockW, floor - top);
+    // 台面的亮邊，看起來是一塊立體的台
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.fillRect(x, top, blockW, Math.max(4, blockW * 0.04));
+    ctx.globalAlpha = 1;
+    if (grow < 1 || !group.length) continue;
+
+    const revealAt = revealAtOf(place, byPlace);
+    const shown = t >= revealAt;
+
+    // 台子正面：大大的名次；上台之後在下面寫名字和分數
+    ctx.fillStyle = '#2F2A26';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const faceH = floor - top;
+    ctx.font = `900 ${Math.round(Math.min(faceH * 0.42, blockW * 0.42))}px system-ui, sans-serif`;
+    ctx.fillText(String(place), cx, top + faceH * (shown ? 0.3 : 0.5));
+    if (!shown) continue;
+
+    const nameFont = Math.round(Math.min(blockW * 0.14, faceH * 0.2) * (group.length > 2 ? 0.8 : 1));
+    ctx.font = `800 ${nameFont}px system-ui, "Noto Sans TC", sans-serif`;
+    ctx.fillText(fitText(group.map((w) => w.name).join('、'), blockW * 0.92), cx, top + faceH * 0.62);
+    ctx.font = `700 ${Math.round(nameFont * 0.8)}px system-ui, "Noto Sans TC", sans-serif`;
+    ctx.fillText(`${group[0].score} 分${group.length > 1 ? `・並列 ${group.length} 人` : ''}`, cx, top + faceH * 0.62 + nameFont * 1.15);
+
+    // 角色從上面落到台子上。人多就縮小一點並排，全部站在台面內
+    const p = Math.min(1, (t - revealAt) / PODIUM.popMs);
+    const drop = (1 - easeOut(p)) * H * 0.25;
+    const slotW = blockW / group.length;
+    const h = Math.min(place === 1 ? charH : charH * 0.9, slotW / 0.62);
+    group.forEach((w, k) => {
+      const feet = { x: x + slotW * (k + 0.5), y: top - 2 - drop };
+      const entry = roster.get(w.id);
+      if (entry?.img) {
+        ctx.globalAlpha = p;
+        // 冠軍站上去之後一直跳；二、三名站好不動
+        const agent = { id: w.id, vx: 0, vy: 0, emote: place === 1 && p >= 1 ? 'JUMP' : null };
+        drawCharacter(ctx, agent, feet, entry.img, { time, maxSpeed: MAX_SPEED, height: h });
+        ctx.globalAlpha = 1;
+      }
+      // 皇冠在落地後才戴上去：從上面降下來
+      const c = p >= 1 ? Math.min(1, (t - revealAt - PODIUM.popMs) / 500) : 0;
+      if (c > 0) {
+        ctx.globalAlpha = c;
+        drawCrown(ctx, feet.x, feet.y - h * 0.97 - (1 - easeOut(c)) * h * 0.4, h * 0.34, place, now);
+        ctx.globalAlpha = 1;
+      }
+    });
+    if (!awardsCued.has(place)) {
+      awardsCued.add(place);
+      sfx.play(place === 1 ? 'fanfare' : 'reveal');
+    }
+  }
+
+  // 冠軍上台後撒彩帶
+  const champAt = revealAtOf(Math.min(...byPlace.keys()), byPlace);
+  if (t >= champAt) drawConfetti(W, H, t - champAt);
+  ctx.restore();
+}
+
+const easeOut = (x) => 1 - (1 - x) ** 3;
+
+/** 名字太長就截斷加「…」，不要擠出台子外 */
+function fitText(text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let s = text;
+  while (s.length > 1 && ctx.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
+  return `${s}…`;
+}
+
+/** 彩帶：位置由時間算，不必存每一片的狀態 */
+function drawConfetti(W, H, ms) {
+  const colors = ['#E9C46A', '#E76F51', '#2A8C80', '#457B9D', '#F4A261', '#FAF8F5'];
+  const n = 90;
+  for (let i = 0; i < n; i++) {
+    const seed = (i * 9301 + 49297) % 233280 / 233280;
+    const seed2 = (i * 4271 + 1013) % 7919 / 7919;
+    const fall = (ms / 1000) * (H * (0.18 + seed2 * 0.2));
+    const y = ((seed * H * 1.2 + fall) % (H * 1.1)) - H * 0.1;
+    const x = seed2 * W + Math.sin(ms / 600 + i) * W * 0.02;
+    const size = Math.max(5, H * 0.012);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ms / 300 + i);
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fillRect(-size / 2, -size / 4, size, size / 2);
+    ctx.restore();
+  }
+}
