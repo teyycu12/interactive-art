@@ -47,6 +47,62 @@ const THEMES = {
 const GROUND = ['#E8D3A8', '#DDC394'];   // 地磚兩色，跟場上的木地板同一家族
 const GROUND_EDGE = '#C9A877';
 
+/** 專題介紹網站（showcase/，部署在 Netlify）。卡片右下角的 QR 連到這裡：分享出去，看的人才知道這是什麼 */
+export const SHOWCASE_URL = 'https://pixelair-tahrd.netlify.app';
+
+/**
+ * 像素小圖。每個字元一格：k 墨線、w 白，其餘字母查 colors；'.' 透明。
+ * 手工點的，不用 emoji —— 彩色 emoji 經過像素字的二值化會糊成一團（第一版的人格欄就是）。
+ */
+const SPRITES = {
+  // 怎麼認識的（shared/encounters.js 的 id）：畫在每個人名牌右邊
+  pair: { colors: { f: '#E8475F' }, rows: ['.kk.kk.', 'kffkffk', 'kfffffk', 'kfffffk', '.kfffk.', '..kfk..', '...k...'] },
+  wave: { colors: { f: '#F5C79A' }, rows: ['..k.k.k.', '.kfkfkfk', '.kfkfkfk', 'kkfffffk', 'kfkffffk', '.kffffk.', '..kkkk..'] },
+  cheers: { colors: { f: '#F2B53A' }, rows: ['kkkkk..', 'kwwwkk.', 'kfffk.k', 'kfffk.k', 'kfffkk.', 'kfffk..', '.kkk...'] },
+  message: { colors: {}, rows: ['.kkkkk.', 'kwwwwwk', 'kwkwkwk', 'kwwwwwk', '.kkkkk.', '.kk....', '.k.....'] },
+  topic: { colors: { f: '#9FD4F5' }, rows: ['.kkkkk.', 'kfffffk', 'kfkfkfk', 'kfffffk', '.kkkkk.', '....kk.', '.....k.'] },
+  decode: { colors: { f: '#F2B53A' }, rows: ['.kkk...', 'kfffk..', 'kf.fkkk', 'kfffkfk', '.kkk.k.', '.......', '.......'] },
+  assist: { colors: { f: '#FF7A2F' }, rows: ['..kkk..', '.kfkfk.', 'kffkffk', 'kkkkkkk', 'kffkffk', '.kfkfk.', '..kkk..'] },
+  harvest: { colors: { f: '#C08A4A' }, rows: ['..kkk..', '.k...k.', 'kkkkkkk', 'kfkfkfk', 'kfkfkfk', 'kfkfkfk', '.kkkkk.'] },
+  bingo: { colors: { f: '#F2B53A' }, rows: ['...k...', '..kfk..', 'kkkfkkk', 'kfffffk', '.kfffk.', 'kfkkkfk', 'kk...kk'] },
+  // 人格動物（shared/persona.js 的 id）：狀態欄「人格」那一行
+  tiger: { colors: { f: '#FF8A2F', p: '#F4A3B5' }, rows: ['..kk...kk..', '.kffk.kffk.', '.kfkfkfkfk.', 'kffffkffffk', 'kfkffffkffk', 'kkffffffffk', 'kffwwwwwffk', '.kfwwpwwfk.', '..kfwwwfk..', '...kkkkk...'] },
+  koala: { colors: { f: '#A3ABB5', p: '#F4B6C2' }, rows: ['.kkk...kkk.', 'kpppk.kpppk', 'kppfkkkfppk', '.kfffffffk.', 'kffkfffkffk', 'kfffkkkfffk', 'kffkkkkkffk', '.kffkkkffk.', '..kfffffk..', '...kkkkk...'] },
+  owl: { colors: { f: '#8A5A3C', y: '#F2B53A' }, rows: ['k.........k', 'kk.kkkkk.kk', 'kfkfffffkfk', 'kwwwfffwwwk', 'kwkwfffwkwk', 'kwwwfyfwwwk', '.kfffyfffk.', '.kffffffk..', '..kfffffk..', '...kkkkk...'] },
+  peacock: { colors: { f: '#1FA89A', c: '#2F5BD8', y: '#F2B53A' }, rows: ['.c.c.c.....', '.k.k.k.....', '..kkkk.....', '.kffffk....', 'kfwkffk....', 'kfwwffyyk..', 'kffffffkk..', '.kfffffk...', '.kfcfcfk...', '.kkkkkkk...'] },
+  chameleon: { colors: { f: '#5DBB3A', y: '#F2D13A' }, rows: ['..kkkkk....', '.kfffffk...', 'kffkkkffk..', 'kfkyykfffk.', 'kfkykkffffk', 'kffkkkffffk', '.kffffffffk', '..kfffkkkk.', '..kfk.kfk..', '..kk...kk..'] },
+};
+
+/** 畫一張像素小圖，u 是一格的大小。回傳寬度 */
+function drawSprite(g, id, x, y, u) {
+  const sp = SPRITES[id];
+  if (!sp) return 0;
+  const colors = { k: INK, w: WHITE, ...sp.colors };
+  sp.rows.forEach((row, r) => [...row].forEach((ch, col) => {
+    const color = colors[ch];
+    if (!color) return;
+    g.fillStyle = color;
+    g.fillRect(x + col * u, y + r * u, u, u);
+  }));
+  return sp.rows[0].length * u;
+}
+
+/** QR 的格子（true＝深色）。函式庫由 node_modules 直出；載不到就不畫，卡照樣做得出來 */
+let qrLib = null;
+async function qrModules(text) {
+  try {
+    qrLib ??= import('/vendor/qrcode.mjs');
+    const { default: qrcode } = await qrLib;
+    const q = qrcode(0, 'M');
+    q.addData(text);
+    q.make();
+    const n = q.getModuleCount();
+    return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => q.isDark(r, c)));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 站位：前後兩排，相對畫面中央的 dx 與身高。最熟的站前排、靠自己最近。
  * 後排的腳要高過前排名牌的頂端 —— 第一次排成交錯的一團，前排名牌整塊蓋在後排人的臉上。
@@ -138,17 +194,18 @@ function pixelBox(g, x, y, w, h, { fill = INK, line = WHITE, u = 6 } = {}) {
 
 /**
  * @param {{name: string, avatar: object, persona: object|null, score?: number,
- *          peers: {name: string, avatar: object|null, via?: string[]}[], format?: 'story'|'post'}} me
+ *          peers: {name: string, avatar: object|null, via?: string[]}[], eventName?: string,
+ *          format?: 'story'|'post'}} me
  * @returns {Promise<HTMLCanvasElement>}
  */
-export async function makeKeepsake({ name, avatar, persona, peers, score = 0, format = 'story' }) {
+export async function makeKeepsake({ name, avatar, persona, peers, score = 0, eventName = '', format = 'story' }) {
   const F = KEEPSAKE_FORMATS[format] ?? KEEPSAKE_FORMATS.story;
   const { W, H, s: S } = F;
   const T = THEMES[persona?.id] ?? THEMES.none;
   const named = peers.filter((p) => p.name);
   const cast = named.slice(0, SLOTS.length);
-  const [, mine, ...faces] = await Promise.all([
-    loadPixelFont(), portrait(avatar), ...cast.map((p) => portrait(p.avatar)),
+  const [, qr, mine, ...faces] = await Promise.all([
+    loadPixelFont(), qrModules(SHOWCASE_URL), portrait(avatar), ...cast.map((p) => portrait(p.avatar)),
   ]);
 
   const c = document.createElement('canvas');
@@ -195,7 +252,7 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, fo
   // ── 角色：後排先畫
   const cx0 = W / 2;
   const people = cast.map((p, i) => ({ ...SLOTS[i], p, img: faces[i] }))
-    .map((o) => ({ x: cx0 + o.dx * S, y: F[o.row] + (o.row === 'front' ? -10 : 0), h: o.h * S, img: o.img, label: o.p.name, me: false }));
+    .map((o) => ({ x: cx0 + o.dx * S, y: F[o.row] + (o.row === 'front' ? -10 : 0), h: o.h * S, img: o.img, label: o.p.name, via: o.p.via?.[0], me: false }));
   people.push({ x: cx0, y: F.front + 10 * S, h: ME_H * S, img: mine, label: name, me: true });
   people.sort((a, b) => a.y - b.y);
   for (const o of people) {
@@ -234,14 +291,24 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, fo
     g.fillRect(o.x - U * 2, by + bh, U * 4, U);
     g.fillRect(o.x - U, by + bh + U, U * 2, U);
     pixelText(g, o.label, o.x, by + U * 1.5, { base, scale: sc, align: 'center', color: o.me ? WHITE : INK, maxW: tw });
+    // 怎麼認識的：名牌右上角一個像素小圖（只放最主要的那一種，伺服器排在第一個）
+    if (!o.me && SPRITES[o.via]) {
+      const iu = Math.max(5, Math.round(6 * S));
+      drawSprite(g, o.via, bx + bw - iu * 3, by - iu * 4, iu);
+    }
   }
   // ── 上方對話框：誰的今天、遇見幾個人
   const bx0 = 54;
   const bw0 = W - bx0 * 2;
-  const bh0 = Math.round((format === 'story' ? 318 : 262) / U) * U;
+  const bh0 = Math.round((format === 'story' ? 372 : 330) / U) * U;
   pixelBox(g, bx0, F.box, bw0, bh0);
   const tx = bx0 + 60;
-  pixelText(g, `${name} 的今天`, tx, F.box + 50, { base: 16, scale: 3, color: WHITE, maxW: bw0 - 120 });
+  // 第一行：這場活動的名稱（主辦端設定的）。分享出去時看的人才知道這是什麼場合
+  // 中文用 17px 放大 2 倍：12px 放大 3 倍時「數、轉、譯」這種筆畫多的字會糊成一團
+  pixelText(g, eventName || 'PixelAir', tx, F.box + 44, eventName
+    ? { base: 17, scale: 2, color: T.accent, maxW: bw0 - 120 }
+    : { base: 12, scale: 3, color: T.accent, font: 'Silkscreen, monospace' });
+  pixelText(g, `${name} 的今天`, tx, F.box + 104, { base: 16, scale: 3, color: WHITE, maxW: bw0 - 120 });
   const n = named.length;
   if (n > 0) {
     const lead = pixelText(g, '遇見了', tx, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE });
@@ -258,24 +325,50 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, fo
   g.fillRect(ax - U * 2, ay + U, U * 4, U);
   g.fillRect(ax - U, ay + U * 2, U * 2, U);
 
-  // ── 下方狀態欄：一行一個數據，標籤靠左、數值靠右
+  // ── 下方狀態欄：一行一個數據，標籤靠左、數值靠右；右側是連到專題網站的 QR
   const tally = encounterTally(named);
   const rows = [];
-  if (persona) rows.push(['人格', `${persona.emoji} ${persona.name}`]);
-  if (tally[0]) rows.push(['最常', `${encounterLabel([tally[0].id])} ×${tally[0].count}`]);
+  if (persona) rows.push(['人格', `${persona.name}・${persona.style}`, persona.id]);
+  if (tally[0]) rows.push(['最常', `${encounterLabel([tally[0].id])} ×${tally[0].count}`, tally[0].id]);
   if (score > 0) rows.push(['分數', `${score}`]);
   if (!rows.length) rows.push(['狀態', '初次登場']);
   const shown = rows.slice(0, F.rows);
-  const rowH = 66;
-  const sh = Math.round((shown.length * rowH + 84) / U) * U;
+  const rowH = 72;
+  const sh = Math.round((Math.max(shown.length, 2) * rowH + 84) / U) * U;
   pixelBox(g, bx0, F.status, bw0, sh);
-  shown.forEach(([k, v], i) => {
+  // QR：白底（安靜區 3 格）壓在框的右側，模組本身就是方塊，跟整張卡同一種顆粒
+  let valueRight = bx0 + bw0 - 60;
+  if (qr) {
+    const n = qr.length;
+    const quiet = 3;
+    const mod = Math.max(3, Math.floor((sh - 60) / (n + quiet * 2)));
+    const side = mod * (n + quiet * 2);
+    const qx = bx0 + bw0 - 30 - side;
+    const qy = F.status + (sh - side) / 2;
+    g.fillStyle = WHITE;
+    g.fillRect(qx, qy, side, side);
+    g.fillStyle = INK;
+    qr.forEach((row, r) => row.forEach((dark, col) => {
+      if (dark) g.fillRect(qx + (col + quiet) * mod, qy + (r + quiet) * mod, mod, mod);
+    }));
+    valueRight = qx - 36;
+  }
+  shown.forEach(([k, v, icon], i) => {
     const ry = F.status + 46 + i * rowH;
     pixelText(g, k, tx, ry, { base: 14, scale: 3, color: T.sky[0] });
+    const vw = pixelText(g, v, valueRight, ry, { base: 14, scale: 3, color: WHITE, align: 'right', maxW: valueRight - tx - 150 });
+    // 數值左邊一個像素小圖（人格動物、互動圖示）
+    let left = valueRight - vw;
+    if (icon && SPRITES[icon]) {
+      const iu = SPRITES[icon].rows[0].length > 8 ? 7 : 8;
+      const iw = SPRITES[icon].rows[0].length * iu;
+      const ih = SPRITES[icon].rows.length * iu;
+      left -= iw + 14;
+      drawSprite(g, icon, left, ry + 27 - ih / 2, iu);
+    }
     // 標籤與數值之間的點線，像遊戲的狀態表
     g.fillStyle = 'rgba(255,253,247,.35)';
-    for (let dx = tx + 150; dx < bx0 + bw0 - 360; dx += U * 3) g.fillRect(dx, ry + 30, U, U);
-    pixelText(g, v, bx0 + bw0 - 60, ry, { base: 14, scale: 3, color: WHITE, align: 'right', maxW: 520 });
+    for (let dx = tx + 150; dx < left - 24; dx += U * 3) g.fillRect(dx, ry + 30, U, U);
   });
 
   // ── 頁尾：作品名與日期，寫在地磚上

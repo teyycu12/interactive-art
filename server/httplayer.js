@@ -51,6 +51,7 @@ const PUBLIC_DIR = publicDir;
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.json': 'application/json; charset=utf-8',
@@ -128,6 +129,10 @@ function resolveStatic(urlPath) {
   }
   if (urlPath === '/vendor/three.module.js') {
     return path.join(ROOT, 'node_modules', 'three', 'build', 'three.module.js');
+  }
+  // 紀念卡角落的 QR（連到專題介紹網站）：在手機上畫，不走線上 QR 服務
+  if (urlPath === '/vendor/qrcode.mjs') {
+    return path.join(ROOT, 'node_modules', 'qrcode-generator', 'dist', 'qrcode.mjs');
   }
   // 主辦端頁首「PixelAir」的像素字（Silkscreen 粗體）。只開這一個檔
   if (urlPath === '/vendor/silkscreen-700.woff2') {

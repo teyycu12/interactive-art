@@ -1693,6 +1693,7 @@ async function showKeepsake(format) {
         persona: PERSONA_RESULT_MAP[personaAnswers?.resultId] ?? null,
         peers: lastPeers,
         score: myScore,
+        eventName,
         format,
       });
       const blob = await keepsakeBlob(canvas);
@@ -3070,6 +3071,11 @@ function handleMissionMessage(msg) {
       handleDecodeResult(msg);
       break;
 
+    case EV.STAGE_EVENT:
+      // 只有紀念卡用得到：卡片上寫這場活動的名稱
+      eventName = msg.event?.name ?? '';
+      break;
+
     case EV.AWARDS_STATE: {
       // 頒獎台（server/awards.js）：得獎的人手機上被叫上台，結束時提醒看大螢幕上的皇冠
       if (msg.phase === 'show') {
@@ -3899,6 +3905,8 @@ let quizDeadline = 0;
 
 /** 紀念卡要寫今天拿了幾分 */
 let myScore = 0;
+/** 這場活動的名稱（主辦端設定，STAGE_EVENT）；沒設定是空字串 */
+let eventName = '';
 
 function setScore(score) {
   myScore = Number(score) || 0;

@@ -1361,6 +1361,8 @@ function handleJoin(ws, msg) {
   sendTopicCatchUp(agent.id);
   // 皇冠要畫在手機上的角色頭上；頒獎台開著時才進場（或重新整理）的得獎者，也要看到「你是第幾名」
   sendToAgent(agent.id, EV.AWARDS_STATE, awards.view());
+  // 活動名稱：紀念卡要寫（切換活動時手機會被請回進場畫面、重新進場，就在這裡拿到新的）
+  send(ws, EV.STAGE_EVENT, { event: eventInfo });
   send(ws, EV.SCORE_SELF, {
     score: scores.totalOf(agent.id),
     delta: 0,
@@ -2607,7 +2609,8 @@ function handleHostMessage(ws, msg) {
       console.log(`[event] 活動「${info.name}」　場景「${THEME_MAP[msg.theme].label}」`);
       markDirty();
       setStageTheme(msg.theme);
-      blast([...screens, ...hosts], EV.STAGE_EVENT, { event: eventInfo });
+      // 手機也要：紀念卡上寫的是這場活動的名稱
+      blast([...screens, ...hosts, ...controllers.values()], EV.STAGE_EVENT, { event: eventInfo });
       break;
     }
 
