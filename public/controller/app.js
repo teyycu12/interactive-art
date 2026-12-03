@@ -9,7 +9,6 @@
 
 import '/shared/legacyStorage.js';   // 必須排第一個：先把改名前的舊鍵搬過來
 import { scorePersona, PERSONA_RESULT_MAP } from '/shared/persona.js';
-import { SKIN_TONES } from '/shared/avatars.js';
 import {
   EV, INPUT_THROTTLE_MS, IDLE_THRESHOLD_MS, PAIR_ERRORS, DIRECT_MESSAGE, MSG_ERRORS,
   QUIZ_CHOICES, QUIZ_ERRORS, QUIZ_PHASE, GREET_OUTCOME, EMOJI_EMOTES, MOTION_EMOTES,
@@ -661,10 +660,35 @@ function openDressup({ fromStart = false } = {}) {
     accFocus: null,
     base: duBases()[0].id,
   };
+  duState.initialColors = structuredClone(duState.colors);
   showScreen('dressup');
   // 素體不只一個：先選男生／女生，再換裝
   if (duBases().length > 1) { showDuPick(); return; }
   showDuEditor();
+}
+
+/**
+ * 各素體的起始外觀：男女膚色都比素體原本的淺兩階，女生另外預設細眉。
+ * 膚色只在「還是素體預設」時才換 —— 拍照量到的膚色是參與者自己的樣子，不蓋掉。
+ */
+const DU_BASE_START = {
+  male: { skin: '#F4C08A' },                      // 比素體原本的膚色淺兩階（光譜停靠點）
+  female: { brows: 'brows_thin', skin: '#FFD9B8' },
+};
+
+/** 進換裝頁時的顏色（預設值＋拍照量到的）；每次回到選男生／女生都從這裡重來 */
+function duStartColors(baseId) {
+  const colors = structuredClone(duState.initialColors);
+  const skin = DU_BASE_START[baseId]?.skin;
+  if (skin && colors.skin === duCatalog.defaults.skin) colors.skin = skin;
+  return colors;
+}
+
+function duStartSelection(baseId) {
+  const sel = Object.fromEntries(duCatalog.categories.map((c) => [c.id, c.multi ? [] : null]));
+  const brows = DU_BASE_START[baseId]?.brows;
+  if (brows && duOnPart(brows, baseId)) sel.brows = brows;
+  return sel;
 }
 
 /** 先選素體：每張卡片就是那個素體的樣子（用照片量到的膚色、髮色，選之前就看得到自己） */
@@ -685,20 +709,20 @@ function showDuPick() {
     card.append(img, label);
     card.addEventListener('click', () => pickDuBase(b.id));
     box.append(card);
-    fetchDuPreview({ base: b.id, selection: {}, colors: duState.colors })
+    fetchDuPreview({ base: b.id, selection: duStartSelection(b.id), colors: duStartColors(b.id) })
       .then((png) => { if (png) img.src = png; });
   }
 }
 
+const duOnPart = (id, baseId) => { const p = duCatalog.parts.find((x) => x.id === id); return !!p && (!p.bases || p.bases.includes(baseId)); };
+
 function pickDuBase(baseId) {
+  // 從選男生／女生這一頁進來，一律回到這個素體的起始外觀：
+  // 前一個素體改過的髮型、衣服、顏色不帶過來（要保留的話不該回到這一頁）
   duState.base = baseId;
-  // 換了素體：這個素體上沒畫好的部件拿掉（目前每個部件兩個素體都有，以後加的不一定）
-  const sel = duState.selection;
-  const ok = (id) => duCatalog.parts.some((p) => p.id === id && (!p.bases || p.bases.includes(baseId)));
-  for (const [cat, id] of Object.entries(sel)) {
-    if (Array.isArray(id)) sel[cat] = id.filter(ok);
-    else if (id && !ok(id)) sel[cat] = null;
-  }
+  duState.selection = duStartSelection(baseId);
+  duState.colors = duStartColors(baseId);
+  duState.accFocus = null;
   showDuEditor();
 }
 
@@ -753,6 +777,50 @@ function duSwatches(palette, current, onPick) {
   box.hidden = false;
 }
 
+/**
+ * 膚色光譜：從很淺到很深連續拉，不再只有幾個色票。
+ * 停靠點之間線性內插；目前的顏色不在光譜上（拍照量到的）時，滑桿停在最接近的位置，
+ * 沒拉就不會改掉原本量到的顏色。
+ */
+const SKIN_SPECTRUM = ['#FCE8D8', '#FFD9B8', '#F4C08A', '#E8B48C', '#D4936B', '#C68642', '#A66A3B', '#8D5524', '#5C3A21', '#3E2716'];
+const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const rgbToHex = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+
+/** t：0（最淺）～1（最深） */
+function skinAt(t) {
+  const x = Math.min(1, Math.max(0, t)) * (SKIN_SPECTRUM.length - 1);
+  const i = Math.min(SKIN_SPECTRUM.length - 2, Math.floor(x));
+  const a = hexToRgb(SKIN_SPECTRUM[i]);
+  const b = hexToRgb(SKIN_SPECTRUM[i + 1]);
+  return rgbToHex(a.map((v, k) => v + (b[k] - v) * (x - i)));
+}
+
+function skinPosition(hex) {
+  const c = hexToRgb(hex);
+  let best = 0;
+  let bestD = Infinity;
+  for (let k = 0; k <= 200; k++) {
+    const p = hexToRgb(skinAt(k / 200));
+    const d = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2;
+    if (d < bestD) { bestD = d; best = k / 200; }
+  }
+  return best;
+}
+
+function duSkinSlider(colors) {
+  const box = $('#du-colors');
+  box.replaceChildren();
+  const input = Object.assign(document.createElement('input'), {
+    type: 'range', className: 'skin-slider', min: 0, max: 1000, step: 1,
+    value: Math.round(skinPosition(colors.skin) * 1000),
+  });
+  input.style.background = `linear-gradient(to right, ${SKIN_SPECTRUM.join(', ')})`;
+  input.setAttribute('aria-label', '膚色，從淺到深');
+  input.addEventListener('input', () => { colors.skin = skinAt(input.value / 1000); requestDuPreview(); });
+  box.append(input);
+  box.hidden = false;
+}
+
 function renderDressup() {
   const tabs = [DU_SKIN_TAB, ...duCatalog.categories];
   const hidden = duHidden();
@@ -777,7 +845,7 @@ function renderDressup() {
   const { selection, colors } = duState;
 
   if (tab === 'skin') {
-    duSwatches(SKIN_TONES, colors.skin, (c) => { colors.skin = c; });
+    duSkinSlider(colors);
     return;
   }
   const cat = duCatalog.categories.find((c) => c.id === tab);

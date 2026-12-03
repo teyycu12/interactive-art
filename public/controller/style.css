@@ -316,6 +316,7 @@ canvas.portrait { image-rendering: pixelated; display: block; }
 /* 先選素體：兩張大卡片，卡片裡就是那個素體的樣子。選的時候換裝的其他部分先收起來 */
 #dressup.is-picking > .preview,
 #dressup.is-picking > .du-tabs,
+#dressup.is-picking > .du-presets,
 #dressup.is-picking > .du-body,
 #dressup.is-picking > .foot { display: none; }
 .du-pick { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
@@ -1602,17 +1603,18 @@ body:has(#msg-notice:not([hidden])) #controller > #greet-invite:not([hidden]) ~ 
   #dressup {
     display: grid;
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
     column-gap: 18px;
     row-gap: 10px;
   }
   #dressup > .flow-head { grid-column: 1 / -1; }
-  #dressup > .preview { grid-column: 1; grid-row: 2 / 5; }
-  #dressup > .du-tabs { grid-column: 2; grid-row: 2; }
-  #dressup > .du-body { grid-column: 2; grid-row: 3; }
-  #dressup > .foot { grid-column: 2; grid-row: 4; }
+  #dressup > .preview { grid-column: 1; grid-row: 2 / 6; }
+  #dressup > .du-presets { grid-column: 2; grid-row: 2; }
+  #dressup > .du-tabs { grid-column: 2; grid-row: 3; }
+  #dressup > .du-body { grid-column: 2; grid-row: 4; }
+  #dressup > .foot { grid-column: 2; grid-row: 5; }
   #dressup .du-preview img { height: calc(100% - 8px); max-height: 340px; }
-  #dressup.is-picking > .du-pick { grid-column: 1 / -1; grid-row: 2 / 5; }
+  #dressup.is-picking > .du-pick { grid-column: 1 / -1; grid-row: 2 / 6; }
   .du-pick-options { max-width: 640px; }
   .du-pick-card img { height: min(52dvh, 300px); }
 }
@@ -2106,3 +2108,16 @@ body:has(#greet-invite:not([hidden])):has(#bingo-offer:not([hidden])) .toast { t
 .kp-wait { font-size: 14px; font-weight: 700; color: var(--ink-soft); }
 .kp-hint { margin: 0; text-align: center; font-size: 13px; color: var(--ink-soft); }
 .keepsake-inner .sheet-msg { margin: 0; }
+
+/* 膚色光譜滑桿：軌道本身就是色譜，拖曳鈕是白底黑框的圓 */
+.swatches:has(> .skin-slider) { display: block; }
+.skin-slider {
+  -webkit-appearance: none; appearance: none; display: block;
+  width: 100%; height: 26px; margin: 8px 0; border: 2px solid var(--ink); border-radius: 999px;
+  touch-action: pan-y;
+}
+.skin-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 38px; height: 38px;
+  background: #FFFCF5; border: 3px solid var(--ink); border-radius: 50%;
+}
+.skin-slider::-moz-range-thumb { width: 32px; height: 32px; background: #FFFCF5; border: 3px solid var(--ink); border-radius: 50%; }
