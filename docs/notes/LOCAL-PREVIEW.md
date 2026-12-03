@@ -17,7 +17,7 @@ Start-Process 'http://localhost:3000/screen/'
 # 手機控制（現場請改用終端機印出的區網 IP，例如 http://192.168.x.x:3000/controller/）
 Start-Process 'http://localhost:3000/controller/'
 
-# 主辦端控制台（需要終端機印出的通行密鑰）
+# 主辦端控制台（在這台電腦用 localhost 開會自動登入；其他裝置要終端機印出的通行密鑰）
 Start-Process 'http://localhost:3000/host/'
 
 # 生成服務健康檢查

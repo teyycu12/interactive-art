@@ -8,6 +8,7 @@
 # 用法：bash start.sh              （生成服務 + 互動伺服器）
 #       bash start.sh --vision     （僅生成服務）
 #       bash start.sh --node       （僅互動伺服器）
+#       bash start.sh --open       （啟動後自動打開大螢幕與主辦端，Windows 的「啟動 PixelAir.cmd」用這個）
 # ─────────────────────────────────────────────────────────────────
 set -e
 
@@ -15,6 +16,16 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BACKEND_DIR="$ROOT_DIR/backend"
 SERVER_DIR="$ROOT_DIR/server"
 NODE_PORT="${PORT:-3000}"
+
+# --open 可以跟其他選項一起給，先挑出來，剩下的照原本的方式解讀
+OPEN_PAGES=0
+MODE=all
+for arg in "$@"; do
+  case "$arg" in
+    --open) OPEN_PAGES=1 ;;
+    *) MODE="$arg" ;;
+  esac
+done
 
 # 每個服務目前那個行程的 PID 寫在這裡。監看迴圈是背景子 shell，變數傳不回來，
 # 而收尾時要殺的是真正的 node / python —— 只殺監看迴圈的話它們會變成孤兒，繼續佔住 port
@@ -134,6 +145,34 @@ start_node() {
   supervise "互動伺服器" node "$SERVER_DIR/index.js" &
 }
 
+# 用系統預設的瀏覽器開網址（Windows 的 Git Bash／macOS／Linux）
+open_url() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) cmd.exe //c start "" "$1" ;;
+    Darwin) open "$1" ;;
+    *) xdg-open "$1" >/dev/null 2>&1 || true ;;
+  esac
+}
+
+# 等互動伺服器真的能回應了才開頁面：太早開會看到「無法連線」，不會程式的人會以為壞了。
+# 主辦端在這台電腦上開，會自動登入（server/localHost.js），不必找終端機裡的密鑰
+open_pages() {
+  local scheme="http"
+  if [ -f "$ROOT_DIR/certs/cert.pem" ] && [ -f "$ROOT_DIR/certs/key.pem" ]; then scheme="https"; fi
+  local base="${scheme}://localhost:${NODE_PORT}"
+  for _ in $(seq 1 60); do
+    if curl -sk -o /dev/null "$base/api/version"; then
+      open_url "$base/screen/"
+      sleep 1
+      open_url "$base/host/"
+      echo -e "${GREEN}✔ 已打開大螢幕與主辦端${NC}：大螢幕那個分頁拖到投影機上，按 F11 全螢幕"
+      return
+    fi
+    sleep 1
+  done
+  echo -e "${RED}⚠ 等了 60 秒互動伺服器還沒回應，請看上面的錯誤訊息${NC}"
+}
+
 cleanup() {
   trap - EXIT INT TERM
   echo ""
@@ -153,7 +192,7 @@ trap cleanup EXIT INT TERM
 banner
 check_env
 
-case "${1:-all}" in
+case "$MODE" in
   --vision)
     start_vision
     ;;
@@ -166,6 +205,10 @@ case "${1:-all}" in
     start_node
     ;;
 esac
+
+if [ "$OPEN_PAGES" -eq 1 ] && [ "$MODE" != "--vision" ]; then
+  open_pages &
+fi
 
 echo ""
 echo -e "${CYAN}按 Ctrl+C 結束所有服務${NC}"

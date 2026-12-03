@@ -24,6 +24,7 @@ import { GenerateQueue, isValidTicket } from './generateQueue.js';
 import { GenerateResults } from './generateResults.js';
 import { clientIp } from './clientIp.js';
 import { photoPath } from './photos.js';
+import { isLocalHostRequest } from './localHost.js';
 
 /**
  * 建立 HTTP 層。依賴以參數注入而非 import，方向才不會繞回 index.js。
@@ -36,6 +37,7 @@ import { photoPath } from './photos.js';
  * @param {() => object} [deps.getPersonaQuiz] 進場問卷的題目（手機進場前讀取）
  * @param {string} [deps.photosDir] 大合照存放的目錄（/photos/<id>.png 由這裡送出）
  * @param {string} [deps.buildCommit] 啟動當下的 commit（/api/version，給 scripts/doctor.py 比對）
+ * @param {() => string|null} [deps.getHostKey] 主辦端密鑰。只交給主持電腦本機開的主辦端（見 localHost.js）
  *        大螢幕回傳合照底圖。回傳 false 表示 requestId 認不得。
  * @returns {{handleRequest: (req, res) => void, resolveStatic: (p: string) => string|null}}
  */
@@ -44,6 +46,7 @@ export function createHttpLayer({
   buildCommit = 'unknown', getStarters = () => [],
   // 主辦端密鑰比對（含失敗次數限制，見 keyGuard.js）。沒給就退回單純比對（測試用）
   checkHostKey = (_req, key) => (keyMatches(key) ? 'ok' : 'bad'),
+  getHostKey = () => null,
 }) {
 const ROOT = root;
 const PUBLIC_DIR = publicDir;
@@ -215,11 +218,12 @@ function rejectTooLarge(req, res, body) {
   req.on('end', () => reply(false));
 }
 
-function sendJSON(res, code, body) {
+function sendJSON(res, code, body, extraHeaders = {}) {
   const payload = JSON.stringify(body);
   res.writeHead(code, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(payload),
+    ...extraHeaders,
   });
   res.end(payload);
 }
@@ -914,6 +918,17 @@ function handleRequest(req, res) {
 
   if (urlPath === '/api/styles') {
     proxyStyles(req, res);
+    return;
+  }
+
+  // 主持電腦本機開的主辦端免輸入密鑰：直接把密鑰交給它（判斷條件與理由見 localHost.js）。
+  // 不是本機一律 403，回應長得跟「沒有這個功能」一樣，不透露密鑰存不存在。
+  // no-store：密鑰不能留在任何快取裡
+  if (urlPath === '/api/host/local-key') {
+    if (req.method !== 'GET') { sendJSON(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+    const key = isLocalHostRequest(req) ? getHostKey() : null;
+    if (!key) { sendJSON(res, 403, { ok: false, error: 'not_local' }, { 'Cache-Control': 'no-store' }); return; }
+    sendJSON(res, 200, { ok: true, key }, { 'Cache-Control': 'no-store' });
     return;
   }
 

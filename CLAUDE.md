@@ -77,6 +77,11 @@ pytest backend/        # Python 598
 舊的 token 捏臉 2026-10-18 依使用者決定從手機拿掉了 —— 換裝靠生成服務組角色，
 所以**生成服務一定要開著**（`npm run doctor` 會檢查）；伺服器仍接受 token 外觀（壓測機器人用）。
 
+**主辦端密鑰**：主持電腦本機（`localhost`）開的控制台自動登入（`server/localHost.js`），
+其他裝置要密鑰或掃控制台「用手機當遙控器」的 QR（`#key=`）。改 `localHost.js` 前先讀檔頭：
+ngrok 的連線也來自 127.0.0.1，只看位址的話外網的人直接進控制台。給主持人的說明在
+[docs/主持人操作手冊.md](docs/主持人操作手冊.md)（Windows 雙擊 `啟動 PixelAir.cmd`）。
+
 其他文件：[docs/SCENE-CONTRACT.md](docs/SCENE-CONTRACT.md)（外部場景接入角色的約束）、
 [docs/INTERFACES.md](docs/INTERFACES.md)（事件與 payload 規格）、
 [docs/PRD.md](docs/PRD.md)、[docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)。

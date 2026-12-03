@@ -709,6 +709,10 @@ td.export { white-space: nowrap; }
 .sp-join { width: 100%; min-height: 40px; margin-top: 6px; font-size: 13px; border-width: 2px; border-radius: 9px; }
 .sp-join[aria-pressed="false"] { color: var(--ink-faint); }
 .join-qr-host[hidden] { display: none; }
+.remote-qr[hidden] { display: none; }
+.remote-qr { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.remote-qr img { width: 160px; height: 160px; flex: none; background: #fff; border-radius: 8px; }
+.remote-qr p { margin: 0; }
 .join-qr-host { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .join-qr-host img { width: 72px; height: 72px; flex: none; background: #fff; border-radius: 6px; }
 .join-qr-host p { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
@@ -941,3 +945,98 @@ td.export { white-space: nowrap; }
 .autohost-panel:has(#btn-autohost[aria-pressed="true"]) { border-color: var(--teal); }
 #btn-autohost { width: auto; }
 #btn-autohost[aria-pressed="true"] { border-color: var(--teal); color: var(--teal-ink); background: #EAF4F2; }
+
+/* ── 操作引導（guide.js）：右下角「?」、選單、聚光燈導覽 ─────────────
+   z-index 放在最上層：導覽要蓋過控制台的一切（含 sticky 的分頁列）。
+   亮色只做框線與底色，寫字一律 --ink／--ink-soft（UI-STYLING「亮色只做填色」） */
+.guide-fab {
+  position: fixed; right: 20px; bottom: 20px; z-index: 950;
+  width: 52px; height: 52px; padding: 0;
+  border-radius: 50%; border: 2.5px solid var(--ink);
+  background: var(--ink); color: var(--paper);
+  font-size: 24px; font-weight: 800; line-height: 1;
+  box-shadow: 0 10px 24px -10px rgba(47, 42, 38, .55);
+}
+.guide-fab:hover { background: #443c36; }
+.guide-fab[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
+.guide-fab[hidden] { display: none; }
+
+.guide-menu {
+  position: fixed; right: 20px; bottom: 84px; z-index: 951;
+  width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 120px); overflow: auto;
+  background: var(--surface); border: 2.5px solid var(--ink); border-radius: 16px;
+  padding: 16px; box-shadow: 0 18px 40px -18px rgba(47, 42, 38, .6);
+}
+.guide-menu[hidden] { display: none; }
+.guide-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.guide-menu-head h2 { margin: 0; font-size: 17px; }
+.guide-menu-sub { margin: 4px 0 12px; font-size: 13px; color: var(--ink-soft); }
+.guide-menu-foot { margin: 10px 0 0; font-size: 12px; color: var(--ink-soft); }
+.guide-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guide-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  text-align: left; padding: 10px 12px; border-width: 2px; border-color: var(--line); font-weight: 400;
+}
+.guide-item:hover { border-color: var(--ink); background: var(--surface); }
+.guide-item-text { display: grid; gap: 2px; min-width: 0; }
+.guide-item-text b { font-size: 15px; }
+.guide-item-text span { font-size: 12.5px; color: var(--ink-soft); }
+.guide-check { flex: none; font-size: 12px; font-weight: 700; color: var(--teal-ink); }
+.guide-empty { font-size: 13px; color: var(--ink-soft); }
+
+.guide-x {
+  width: 36px; height: 36px; padding: 0; flex: none; position: relative;
+  border: none; background: none; font-size: 22px; line-height: 1; color: var(--ink-soft);
+}
+.guide-x:hover { background: var(--sunk); color: var(--ink); }
+/* 看起來 36px、按得到 44px（UI-STYLING「視覺尺寸與可觸範圍可以不一致」） */
+.guide-x::after {
+  content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 44px; height: 44px;
+}
+
+/* 第一次進控制台的小提示：貼在「?」上方，不擋操作 */
+.guide-nudge {
+  position: fixed; right: 20px; bottom: 84px; z-index: 949;
+  width: min(300px, calc(100vw - 32px));
+  background: var(--surface); border: 2.5px solid var(--ink); border-radius: 14px;
+  padding: 12px 14px; box-shadow: 0 14px 30px -16px rgba(47, 42, 38, .6);
+}
+.guide-nudge[hidden] { display: none; }
+.guide-nudge p { margin: 0 0 10px; display: grid; gap: 2px; font-size: 13px; color: var(--ink-soft); }
+.guide-nudge b { font-size: 15px; color: var(--ink); }
+.guide-nudge-actions { display: flex; gap: 8px; }
+.guide-nudge-actions button { padding: 8px 12px; font-size: 13px; }
+
+/* 導覽：擋板吃掉點擊；聚光燈用一圈超大的陰影壓暗洞以外的地方 */
+.guide-blocker { position: fixed; inset: 0; z-index: 960; background: transparent; }
+.guide-blocker[hidden], .guide-spot[hidden], .guide-pop[hidden] { display: none; }
+.guide-spot {
+  position: fixed; z-index: 961; pointer-events: none;
+  border-radius: 12px; outline: 3px solid var(--accent); outline-offset: 0;
+  box-shadow: 0 0 0 200vmax rgba(47, 42, 38, .58);
+  transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease;
+}
+.guide-spot.no-target { outline: none; }
+.guide-pop {
+  position: fixed; z-index: 962;
+  width: min(360px, calc(100vw - 32px));
+  background: var(--surface); border: 2.5px solid var(--ink); border-radius: 16px;
+  padding: 14px 16px 14px; box-shadow: 0 20px 44px -18px rgba(0, 0, 0, .6);
+  transition: left .25s ease, top .25s ease;
+}
+.guide-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px -6px 2px 0; }
+.guide-count { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.guide-pop h3 { margin: 0 0 6px; font-size: 17px; }
+.guide-pop p { margin: 0 0 14px; font-size: 14px; line-height: 1.75; color: var(--ink); }
+.guide-pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.guide-dots { display: flex; gap: 5px; flex-wrap: wrap; }
+.guide-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.guide-dots i.on { background: var(--ink); }
+.guide-pop-btns { display: flex; gap: 8px; flex: none; }
+.guide-pop-btns button { width: auto; padding: 9px 16px; }
+.guide-pop-btns button[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-spot, .guide-pop { transition: none; }
+}

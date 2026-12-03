@@ -10,6 +10,10 @@
 *.sh text eol=lf
 *.yml text eol=lf
 
+# Windows 的批次檔必須是 CRLF：cmd 讀 LF 換行的批次檔，遇到中文或長行會錯位亂跳
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
 # 二進位：不得做任何換行轉換，否則檔案會損毀
 *.png binary
 *.webp binary

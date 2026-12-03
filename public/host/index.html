@@ -556,6 +556,18 @@
         大螢幕也會在桌邊顯示。問答、文字雲進行中會自動暫停。</p>
       <button class="btn-ghost" id="btn-topics" aria-pressed="true">話題桌：開</button>
     </div>
+    <!-- 用手機當遙控器（2026-12-03）：QR 的網址 #key= 帶著密鑰，掃了就登入。
+         只出現在這裡，不出現在大螢幕：掃到的人等於拿到整個控制台 -->
+    <div class="panel">
+      <h2>用手機當遙控器</h2>
+      <p class="hint">主持人想拿著手機或平板邊走邊控時，用它掃這個 QR 就能直接進控制台，不用輸入密鑰。
+        手機要跟這台電腦連同一個 Wi-Fi。<b>這個 QR 等於控制台的鑰匙，不要投影出來、不要給參與者</b>。</p>
+      <button class="btn-ghost" id="btn-remote-qr" aria-expanded="false" aria-controls="remote-qr">顯示遙控器 QR</button>
+      <div class="remote-qr" id="remote-qr" hidden>
+        <img id="remote-qr-img" alt="遙控器 QR Code">
+        <p class="hint tiny">掃描後手機會打開控制台。用完按上面的按鈕收起來。</p>
+      </div>
+    </div>
     <!-- 大螢幕除錯：給技術人員現場排查用。打開後全場都看得到，所以不跟側欄的大螢幕按鈕放在一起 -->
     <div class="panel">
       <h2>大螢幕除錯</h2>
