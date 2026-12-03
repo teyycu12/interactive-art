@@ -55,8 +55,9 @@ python scripts/import_character.py character-xxxxxxxx.persona.json   # 已存在
 # 還原後同樣到人物匯入台放上場（格式見 backend/character_export.py）
 
 # 測試
-npm test                           # Node 單元測試（370 + wander 模式 5）
-npm run test:wander                # 只跑漫遊模式那一組（PIXELAIR_IDLE_MOTION=wander）
+npm test                           # Node 單元測試（預設 wander 全套 + still 模式那幾組）
+npm run test:still                 # 只跑靜止模式那幾組（PIXELAIR_IDLE_MOTION=still）
+npm run test:wander                # 只跑漫遊模式的群體動力學那一組
 npm run test:e2e                   # 端對端，會自行啟動伺服器（147）
 pytest backend/                    # Python（423）
 

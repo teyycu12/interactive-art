@@ -175,24 +175,25 @@ WebSocket 生命週期與 30Hz 主迴圈。靜態服務與代理那 540 行與�
 放在後面的話啟動當下就 ReferenceError，且因為是模組載入期，
 整個伺服器根本起不來。
 
-### 閒置時角色靜止（IDLE_MOTION，預設 'still'）
+### 閒置時角色漫遊（IDLE_MOTION，預設 'wander'）
 
-沒有人操控時角色**停在原地**，不再自動漫遊。由 `server/config.js` 的
+沒有人操控時角色交給 Boids，**在場上漫遊**。由 `server/config.js` 的
 `IDLE_MOTION` 控制，可用環境變數覆寫：
 
 ```bash
-PIXELAIR_IDLE_MOTION=wander npm start   # 改回原本的自由漫遊
+PIXELAIR_IDLE_MOTION=still npm start    # 放手就停在原地
 ```
 
 | 值 | 行為 |
 |---|---|
-| `still`（預設） | 完全靜止，只播 IDLE 待機 |
-| `wander` | 原始設計：Boids 三力 + 漫遊擾動 |
+| `wander`（預設） | 原始設計：Boids 三力 + 漫遊擾動 |
+| `still` | 完全靜止，只播 IDLE 待機 |
 | `flock` | 保留三力但關掉漫遊擾動：有鄰居才動，孤身一人時停下 |
 
 原始設計刻意讓閒置角色漫遊（`boids.js` 的 `wanderForce` 就是為此存在），
 理由是「有人掛機時畫面不要死寂」；代價是參與者分不清畫面上的移動是自己
-造成的還是系統自己在動。兩種取捨都成立，所以保留成參數而非寫死。
+造成的還是系統自己在動。2026-10 曾為此改成 `still`，2026-12-03 依使用者決定
+改回 `wander`。兩種取捨都成立，所以保留成參數而非寫死。
 
 **三個踩過的坑**，測試都有回歸防護：
 
@@ -211,9 +212,14 @@ PIXELAIR_IDLE_MOTION=wander npm start   # 改回原本的自由漫遊
 3. **影子速度仍要持續整合**，不要為了省事跳過 `integrateBoids()` ——
    否則現場把參數改回 `wander` 時，第一次交接會從一個過期的速度接手。
 
-測試分成兩檔，因為 `IDLE_MOTION` 在模組載入時就定案，同一個行程內無法切換：
-`test/idle-still.test.mjs`（預設）與 `test/wander-mode.test.mjs`
-（需 `npm run test:wander`，`npm test` 已把兩輪都串起來）。
+`IDLE_MOTION` 在模組載入時就定案，同一個行程內無法切換，所以測試分輪跑：
+`npm run test:default` 以預設的 `wander` 跑全套；假設「站著的人真的站著」的
+測試（`idle-still`、`npc` 與 `agent-collision` 各一項）以 `skip: IDLE_MOTION !== 'still'`
+標記，由 `npm run test:still` 補跑；`npm test` 兩輪都串起來。
+
+⚠ `test:still`／`test:wander` 用 `VAR=值 指令` 帶環境變數，npm 在 Windows 上走 cmd
+不認這個寫法 —— 在 Windows 上請從 Git Bash 直接下指令：
+`PIXELAIR_IDLE_MOTION=still node --import ./test/helpers/shared-path-hook-register.mjs --test test/idle-still.test.mjs test/npc.test.mjs test/agent-collision.test.mjs`。
 
 手機端的操控提示**不要寫死「放手後角色會漫遊」** —— 手機讀不到伺服器的
 `IDLE_MOTION`，寫死其中一種，另一種模式下就成了假訊息。

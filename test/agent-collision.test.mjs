@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveAgentOverlap } from '../server/boids.js';
-import { AGENT_BODY_DISTANCE } from '../server/config.js';
+import { AGENT_BODY_DISTANCE, IDLE_MOTION } from '../server/config.js';
 import { Stage } from '../server/state.js';
 
 const body = (x, y, vx = 0, vy = 0) => ({ x, y, vx, vy, boidsVx: 0, boidsVy: 0, targetX: null });
@@ -56,7 +56,8 @@ test('疊在同一點也分得開，合照定位中的角色不參與', () => {
   assert.equal(gap(s1, s2), 5, '排隊形時本來就要站很近');
 });
 
-test('實際推著搖桿走向別人：被擋住後沿著對方身邊繞過去，整段路都不重疊', () => {
+// 「站著的人」要真的站著：漫遊模式下他自己也會走，這一項只在 still 跑（npm run test:still）
+test('實際推著搖桿走向別人：被擋住後沿著對方身邊繞過去，整段路都不重疊', { skip: IDLE_MOTION !== 'still' }, () => {
   const stage = new Stage();
   const me = stage.addAgent({ name: '我', avatar: AVATAR });
   const other = stage.addAgent({ name: '他', avatar: AVATAR });

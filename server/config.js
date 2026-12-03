@@ -204,7 +204,7 @@ export const MAX_AGENTS = 40;
  *
  * 走法是「走走停停」：挑一個道具旁或分區裡的點走過去、停一會、再挑。不用純 Boids ——
  * 那會像魚群（被吸進人堆又被推開，在人群邊緣繞圈），也會讓人分不清畫面上
- * 是自己在動還是系統在動，預設 IDLE_MOTION 改成 'still' 就是為了這件事。
+ * 是自己在動還是系統在動（IDLE_MOTION 曾預設 'still' 就是為了這件事）。
  */
 export const NPC = {
   maxCount: 8,              // 主辦端能設的上限
@@ -376,12 +376,12 @@ export const RATE_LIMIT = {
  *   'flock'  折衷：保留三力，但關掉漫遊擾動 ——
  *            有鄰居時仍會對齊靠攏，孤身一人時自然停下。
  *
- * 預設改為 'still'。原始設計刻意讓閒置角色漫遊（boids.js 的 wanderForce
- * 就是為此存在），理由是「現場有人掛機時畫面不要死寂」；但那也讓參與者
- * 分不清畫面上的移動是自己造成的還是系統自己在動 —— 放開搖桿後角色仍在走，
- * 掌控感會被稀釋。靜止則讓「我推了才會動」這件事清楚可辨。
+ * 預設 'wander'（2026-12-03 依使用者決定從 'still' 改回）。原始設計刻意讓閒置角色
+ * 漫遊（boids.js 的 wanderForce 就是為此存在），理由是「現場有人掛機時畫面不要死寂」。
+ * 2026-10 曾改成 'still'：放開搖桿後角色仍在走，參與者分不清畫面上的移動是自己
+ * 造成的還是系統自己在動，掌控感會被稀釋。
  *
- * 兩種取捨都成立，因此保留成參數而非寫死：現場若覺得畫面太靜，
- * 改回 'wander' 即可，不需要動任何程式邏輯。
+ * 兩種取捨都成立，因此保留成參數而非寫死：要「我推了才會動」，
+ * 以 PIXELAIR_IDLE_MOTION=still 啟動即可，不需要動任何程式邏輯。
  */
-export const IDLE_MOTION = process.env.PIXELAIR_IDLE_MOTION || 'still';
+export const IDLE_MOTION = process.env.PIXELAIR_IDLE_MOTION || 'wander';
