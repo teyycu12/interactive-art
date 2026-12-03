@@ -7,7 +7,7 @@
  *
  * 版面像一格像素遊戲畫面：天空、地磚，自己站在中間，今天遇見的人站在旁邊與後面，
  * 每個人頭上一塊名牌；上方是 RPG 對話框（誰的今天、遇見幾個人），下方是狀態欄。
- * 中文也畫成像素字（小字級畫好、去掉半透明邊、整數倍放大），英數用 Silkscreen。
+ * 中文用一般的清晰字體（像素化過，筆畫多的字會糊），英數用 Silkscreen 像素字型。
  * 前兩版（整面高彩、收藏卡）被評為「不好看、沒有自己的特色」—— 這個作品的特色
  * 就是像素角色，所以卡片的主角是「我和今天遇見的人站在一起」，不是數字。
  *
@@ -161,33 +161,26 @@ function seeded(str) {
 }
 
 /**
- * 像素字：先用小字級畫在小畫布上，把半透明的邊（反鋸齒）二值化，再整數倍放大、不平滑。
- * 中文沒有現成的像素字型可以離線帶著走，這是讓中文跟角色同一種顆粒的辦法。
+ * 卡片上的字。字級寫成 base × scale（沿用排版時的單位），直接用向量字畫，不做像素化。
+ *
+ * 曾經把中文也畫成像素字（小字級畫好、二值化、整數倍放大），實際在手機上看
+ * 「數、轉、譯」這種筆畫多的字糊成一團、讀不出來（2026-12-03 使用者回饋）。
+ * 像素感交給場景、角色、對話框與小圖示；英數用 Silkscreen —— 它本身就是像素字型，放大照樣清楚。
  * @returns {number} 實際畫出的寬度
  */
 function pixelText(g, str, x, y, { base = 16, scale = 3, color = INK, align = 'left', font = FONT, weight = 700, maxW = Infinity } = {}) {
-  const m = document.createElement('canvas').getContext('2d');
-  m.font = `${weight} ${base}px ${font}`;
+  const px = base * scale;
+  const cjk = !font.includes('Silkscreen');
+  g.font = `${cjk ? Math.max(weight, 700) : weight} ${px}px ${font}`;
   let s = String(str);
-  if (m.measureText(s).width * scale > maxW) s = clip(m, s, maxW / scale);
-  const w = Math.ceil(m.measureText(s).width) + 2;
-  const h = Math.ceil(base * 1.3);
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const t = c.getContext('2d');
-  t.font = m.font;
-  t.textBaseline = 'top';
-  t.fillStyle = color;
-  t.fillText(s, 1, Math.round(base * 0.1));
-  const img = t.getImageData(0, 0, w, h);
-  for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] >= 100 ? 255 : 0;
-  t.putImageData(img, 0, 0);
-  const dw = w * scale;
-  const left = align === 'center' ? x - dw / 2 : align === 'right' ? x - dw : x;
-  g.imageSmoothingEnabled = false;
-  g.drawImage(c, Math.round(left), Math.round(y), dw, h * scale);
-  return dw;
+  if (g.measureText(s).width > maxW) s = clip(g, s, maxW);
+  const w = g.measureText(s).width;
+  g.fillStyle = color;
+  g.textAlign = align;
+  g.textBaseline = 'top';
+  g.fillText(s, Math.round(x), Math.round(y + px * 0.1));
+  g.textAlign = 'left';
+  return w;
 }
 
 /** RPG 對話框：黑底、白色內框、四角缺一格（像素圓角） */
@@ -288,9 +281,9 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, ev
   for (const o of people) {
     const sc = o.me ? 3 : 2;
     const base = o.me ? 14 : 13;
-    const m = g;   // 先量字寬決定名牌寬
-    m.font = `700 ${base}px ${FONT}`;
-    const tw = Math.min(m.measureText(o.label).width * sc, (o.me ? 420 : 170) * Math.max(S, 0.8));
+    // 先量字寬決定名牌寬：用實際要畫的字級量（小字量了再乘倍數會差幾 px，名字就被截成「Y…」）
+    g.font = `700 ${base * sc}px ${FONT}`;
+    const tw = Math.ceil(Math.min(g.measureText(o.label).width, (o.me ? 420 : 170) * Math.max(S, 0.8)));
     const bw = Math.round((tw + U * 6) / U) * U;
     const bh = Math.round((base * 1.3 * sc + U * 3) / U) * U;
     const bx = Math.round((o.x - bw / 2) / U) * U;
@@ -304,7 +297,7 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, ev
     g.fillStyle = INK;
     g.fillRect(o.x - U * 2, by + bh, U * 4, U);
     g.fillRect(o.x - U, by + bh + U, U * 2, U);
-    pixelText(g, o.label, o.x, by + U * 1.5, { base, scale: sc, align: 'center', color: o.me ? WHITE : INK, maxW: tw });
+    pixelText(g, o.label, o.x, by + U * 1.5, { base, scale: sc, align: 'center', color: o.me ? WHITE : INK, maxW: tw + 1 });
     // 怎麼認識的：名牌右上角一個像素小圖（只放最主要的那一種，伺服器排在第一個）
     if (!o.me && SPRITES[o.via]) {
       const iu = Math.max(5, Math.round(6 * S));
