@@ -12,6 +12,12 @@
  */
 
 export const AWARD_PLACES = 3;
+/**
+ * 台上最多站幾個人。同分的人一起上台，但一個台子擠十個人就看不清楚了：
+ * 整組同名次的人要嘛全部上、要嘛全部不上（不會一組裡有人上有人沒上），
+ * 只有第一名那組一定全部上。
+ */
+export const AWARD_MAX = 8;
 
 export class AwardCeremony {
   constructor() {
@@ -24,16 +30,26 @@ export class AwardCeremony {
   }
 
   /**
-   * 開始頒獎。同分同名次（scores.standings 已算好 rank），但台子只有三個位置：
-   * 依排行順序取前三個人，台上寫的是他們真正的名次。
+   * 開始頒獎。同分同名次（scores.standings 已算好 rank，跟排行榜一樣是 1、1、3）：
+   * 同名次的人站在同一個台子上，戴同一種皇冠。兩個人並列第 1 時沒有第 2 名，銀色台子空著。
    * @param {{id: string, name: string, score: number, rank: number}[]} standings 排好的名次
    * @returns {{ok: boolean, reason?: string}}
    */
   start(standings) {
-    const top = standings.filter((r) => r.score > 0).slice(0, AWARD_PLACES);
+    const groups = new Map();
+    for (const r of standings) {
+      if (r.score <= 0 || r.rank > AWARD_PLACES) continue;
+      if (!groups.has(r.rank)) groups.set(r.rank, []);
+      groups.get(r.rank).push(r);
+    }
+    const top = [];
+    for (const group of groups.values()) {
+      if (top.length && top.length + group.length > AWARD_MAX) break;
+      top.push(...group);
+    }
     if (!top.length) return { ok: false, reason: '場上還沒有人得分，沒有人可以上台' };
     this.phase = 'show';
-    this.winners = top.map((r, i) => ({ id: r.id, name: r.name, score: r.score, rank: r.rank, place: i + 1 }));
+    this.winners = top.map((r) => ({ id: r.id, name: r.name, score: r.score, rank: r.rank, place: r.rank }));
     return { ok: true };
   }
 
@@ -65,7 +81,7 @@ export class AwardCeremony {
     const list = Array.isArray(dump?.crowns) ? dump.crowns : [];
     this.crowns = list
       .filter((c) => typeof c?.id === 'string' && Number.isInteger(c.place) && c.place >= 1 && c.place <= AWARD_PLACES)
-      .slice(0, AWARD_PLACES);
+      .slice(0, 50);
     return this;
   }
 }

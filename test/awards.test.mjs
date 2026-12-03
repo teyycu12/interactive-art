@@ -1,18 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { AwardCeremony, AWARD_PLACES } from '../server/awards.js';
+import { AwardCeremony, AWARD_MAX } from '../server/awards.js';
 
 const row = (id, score, rank) => ({ id, name: id.toUpperCase(), score, rank });
 
-test('開始頒獎：取前三名上台，台上寫真正的名次（同分同名次）', () => {
+test('同分同名次站在一起：1、1、3 → 兩個人在第 1 名的台子、沒有第 2 名', () => {
   const a = new AwardCeremony();
   const r = a.start([row('a', 30, 1), row('b', 30, 1), row('c', 20, 3), row('d', 10, 4)]);
   assert.ok(r.ok);
   const v = a.view();
   assert.equal(v.phase, 'show');
-  assert.deepEqual(v.winners.map((w) => [w.id, w.place, w.rank]), [['a', 1, 1], ['b', 2, 1], ['c', 3, 3]]);
-  assert.equal(v.winners.length, AWARD_PLACES);
+  assert.deepEqual(v.winners.map((w) => [w.id, w.place, w.rank]), [['a', 1, 1], ['b', 1, 1], ['c', 3, 3]]);
+  a.finish();
+  assert.deepEqual(a.view().crowns, [{ id: 'a', place: 1 }, { id: 'b', place: 1 }, { id: 'c', place: 3 }]);
+});
+
+test('第 3 名同分的也全部上台；台子擠不下時整組不上，第一名那組一定上', () => {
+  const a = new AwardCeremony();
+  a.start([row('a', 9, 1), row('b', 8, 2), row('c', 7, 3), row('d', 7, 3)]);
+  assert.deepEqual(a.view().winners.map((w) => w.id), ['a', 'b', 'c', 'd']);
+
+  const many = (prefix, n, score, rank) => Array.from({ length: n }, (_, i) => row(`${prefix}${i}`, score, rank));
+  a.start([row('a', 9, 1), ...many('t', AWARD_MAX, 5, 2)]);
+  assert.deepEqual(a.view().winners.map((w) => w.id), ['a'], '第 2 名那組放不下就整組不上，不會一組裡有人上有人沒上');
+  a.start(many('x', AWARD_MAX + 2, 5, 1));
+  assert.equal(a.view().winners.length, AWARD_MAX + 2);
 });
 
 test('沒有人得分不能頒獎；只有兩個人得分就只上兩個人', () => {

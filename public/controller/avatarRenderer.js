@@ -25,6 +25,7 @@ import {
 } from '/shared/character.js';
 import { layoutNameplates } from '/shared/nameplateLayout.js';
 import { avatarImage } from '/shared/avatarSprite.js';
+import { drawCrownOn } from '/shared/crown.js';
 import {
   sceneBackdrop, scenePainter, ORIGIN_X, ORIGIN_Y, ROOM_W, ROOM_H, BODY_UNITS, OUTSIDE,
 } from './sceneBackdrop.js';
@@ -88,6 +89,9 @@ export class AvatarRenderer {
     this.names = new Map();
     /** id → 鄰居的像素角色（由 CLIENT_ROSTER 的 look 產生），以及產生它的 look 指紋 */
     this.looks = new Map();
+    /** 頒獎後戴皇冠的人：id → 名次（server/awards.js）；selfCrown 是自己的名次 */
+    this.crowns = new Map();
+    this.selfCrown = null;
 
     // ── 場景視角 ──
     // 有像素底圖時，畫面是大螢幕同一張場景的局部，鏡頭跟著自己。
@@ -179,6 +183,16 @@ export class AvatarRenderer {
    * 套用手機端名冊（EV.CLIENT_ROSTER）。
    * @param {{id:string,name:string}[]} agents
    */
+  /**
+   * 頒獎後的皇冠（AWARDS_STATE 的 crowns）。自己的另外記：場景裡的自己不在 neighbors
+   * @param {{id: string, place: number}[]} crowns
+   * @param {string|null} myId
+   */
+  setCrowns(crowns, myId) {
+    this.crowns = new Map(crowns.filter((c) => c.id !== myId).map((c) => [c.id, c.place]));
+    this.selfCrown = crowns.find((c) => c.id === myId)?.place ?? null;
+  }
+
   setNames(agents) {
     this.names = new Map(agents.map((a) => [a.id, a.name]));
     // 鄰居外觀：只在 look 真的變了才重畫 12 格，名冊重送時其他人不必重建
@@ -470,6 +484,7 @@ export class AvatarRenderer {
       // 步伐相位以鍵區分（shared/character.js 的 stepPhase）；自己沒有 id
       gaitKey: "self",
     });
+    if (this.selfCrown) drawCrownOn(ctx, { x: w / 2, y: footY }, CHARACTER_HEIGHT, this.selfCrown, performance.now());
   }
 
   /** 角色腳底要落在畫面上的哪一點（CSS px），與這個縮放下的角色身高 */
@@ -589,6 +604,7 @@ export class AvatarRenderer {
         if (myEmote && !emoteIsPosed(this.sprite, myEmote)) {
           drawEmote(ctx, { x: ax, y: ay }, EMOTE_GLYPH[myEmote], { height });
         }
+        if (this.selfCrown) drawCrownOn(ctx, { x: ax, y: ay }, height, this.selfCrown, performance.now());
         continue;
       }
       const n = p.n;
@@ -611,6 +627,8 @@ export class AvatarRenderer {
         if (n.emote && !emoteIsPosed(this.looks.get(n.id)?.sprite, n.emote)) {
           drawEmote(ctx, pos, EMOTE_GLYPH[n.emote], { height });
         }
+        const crown = this.crowns.get(n.id);
+        if (crown) drawCrownOn(ctx, pos, height, crown, performance.now());
       };
       // 等一下會被道具擋住的人，名牌與表情留到道具畫完（同大螢幕：名字不被物件擋）
       if (this.props?.covers(n.x, n.y)) hidden.push(tags);
@@ -658,6 +676,8 @@ export class AvatarRenderer {
         null,   // 鄰居不載入貼圖：10 個人 × 3 張圖的流量不值得這點細節
         { time: this.time, maxSpeed: MAX_SPEED,
           height: CHARACTER_HEIGHT * NEIGHBOR_SCALE * (0.8 + fade * 0.2) });
+      const crown = this.crowns.get(n.id);
+      if (crown) drawCrownOn(ctx, { x, y }, CHARACTER_HEIGHT * NEIGHBOR_SCALE * (0.8 + fade * 0.2), crown, performance.now());
       ctx.restore();
       this._hit(n.id, { x, y }, CHARACTER_HEIGHT * NEIGHBOR_SCALE * (0.8 + fade * 0.2));
 

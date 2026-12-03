@@ -1359,8 +1359,8 @@ function handleJoin(ws, msg) {
   send(ws, EV.MSG_BLOCKS, { userIds: messages.blockedBy(agent.id) });
   sendBingoCatchUp(agent.id);
   sendTopicCatchUp(agent.id);
-  // 頒獎台開著時才進場（或重新整理）的得獎者，手機上也要看到「你是第幾名」
-  if (awards.phase === 'show') sendToAgent(agent.id, EV.AWARDS_STATE, awards.view());
+  // 皇冠要畫在手機上的角色頭上；頒獎台開著時才進場（或重新整理）的得獎者，也要看到「你是第幾名」
+  sendToAgent(agent.id, EV.AWARDS_STATE, awards.view());
   send(ws, EV.SCORE_SELF, {
     score: scores.totalOf(agent.id),
     delta: 0,
@@ -2434,7 +2434,7 @@ function handleHostMessage(ws, msg) {
 
     case EV.HOST_AWARDS: {
       const r = msg.action === 'start'
-        ? awards.start(scores.standings(isPresent).slice(0, 10).map((row) => ({ ...row, name: nameOf(row.id) })))
+        ? awards.start(scores.standings(isPresent).map((row) => ({ ...row, name: nameOf(row.id) })))
         : msg.action === 'finish' ? awards.finish()
           : msg.action === 'clear' ? (awards.clear(), { ok: true })
             : { ok: false, reason: '不認得的頒獎動作' };

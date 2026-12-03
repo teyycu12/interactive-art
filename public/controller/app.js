@@ -181,6 +181,8 @@ let displayName = '';
 let myId = null;
 /** 這次頒獎已經告訴過自己是第幾名（重連補送時不要再震一次） */
 let awardsToldShow = null;
+/** 頭上戴皇冠的人（server/awards.js）。renderer 晚於這則訊息建立時，建好再交給它 */
+let awardCrowns = [];
 /**
  * 入場路徑，隨 CLIENT_JOIN 回報給伺服器的事件紀錄。拍照、圖庫上傳與換裝的角色都是貼圖，
  * 伺服器分不出來 —— 只有手機知道走過哪一條。null = 不知道（伺服器記成 photo）。
@@ -3012,9 +3014,12 @@ function handleMissionMessage(msg) {
         }
       } else {
         const crown = (msg.crowns ?? []).find((c) => c.id === myId);
-        if (crown && awardsToldShow) showToast('👑 你戴上皇冠了，看看大螢幕上的自己', 5000);
+        if (crown && awardsToldShow) showToast('👑 你戴上皇冠了！', 5000);
         awardsToldShow = null;
       }
+      // 頒獎結束後皇冠戴在角色頭上：手機畫面裡的自己和別人也看得到
+      awardCrowns = Array.isArray(msg.crowns) ? msg.crowns : [];
+      renderer?.setCrowns(awardCrowns, myId);
       break;
     }
 
@@ -3328,6 +3333,7 @@ function initRenderer() {
   renderer = new AvatarRenderer(canvas, config);
   // 腳步震動：由步態相位驅動，與畫面上的落腳完全同步（見 avatarRenderer._detectFootstep）
   renderer.onFootstep(() => vibrate(15));
+  renderer.setCrowns(awardCrowns, myId);
   // 角色站在搖桿區的中央；主題可能在畫布建立前就已送達
   renderer.setAnchorElement($('#joystick-zone'));
   if (stageTheme) renderer.setTheme(stageTheme);
