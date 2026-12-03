@@ -1688,6 +1688,7 @@ async function showKeepsake(format) {
         avatar: config,
         persona: PERSONA_RESULT_MAP[personaAnswers?.resultId] ?? null,
         peers: lastPeers,
+        score: myScore,
         format,
       });
       const blob = await keepsakeBlob(canvas);
@@ -3320,7 +3321,10 @@ $('#btn-confirm-exit').addEventListener('click', () => {
   quiz = null;
   myChoice = null;
   closeQuiz();
+  // 分數歸零只是畫面；離場頁的紀念卡還要寫今天拿了幾分
+  const scoreToday = myScore;
   setScore(0);
+  myScore = scoreToday;
 
   sendMsg(EV.CLIENT_LEAVE);
   // 讓退出訊息送達後才關閉連線，避免它被 close 交握截斷
@@ -3868,7 +3872,11 @@ let quizTimer = null;
 /** 倒數基準：收到題目當下 + remainingMs。手機時鐘常常不準，不能用絕對時戳。 */
 let quizDeadline = 0;
 
+/** 紀念卡要寫今天拿了幾分 */
+let myScore = 0;
+
 function setScore(score) {
+  myScore = Number(score) || 0;
   $('#score-chip').replaceChildren(
     document.createTextNode(String(score)),
     Object.assign(document.createElement('small'), { textContent: '分' }),
