@@ -23,6 +23,7 @@
   </a>
   <button class="nav__toggle" id="navToggle" aria-expanded="false" aria-controls="navLinks">選單</button>
   <nav class="nav__links" id="navLinks">
+    <a href="#video">影片</a>
     <a href="#origin">緣起</a>
     <a href="#system">系統</a>
     <a href="#play">試玩</a>
@@ -46,13 +47,30 @@
     <p class="hero__en">A MULTI-USER AVATAR SYSTEM<br>FOR IN-PERSON ICEBREAKING</p>
     <p class="hero__lead">不叫你放下手機，而是把手機變成搖桿；<br class="br-sm">再用任務，把注意力拉回身邊的人。</p>
     <div class="hero__cta">
-      <a class="btn btn--primary" href="#play">▶ 試玩共治引擎</a>
-      <a class="btn" href="#team">認識團隊</a>
+      <a class="btn btn--primary" href="#video">▶ 看示範影片</a>
+      <a class="btn" href="#play">試玩共治引擎</a>
     </div>
     <p class="hero__school">國立臺灣師範大學 科技應用與人力資源發展學系</p>
   </div>
   <canvas class="hero__crowd" id="heroCrowd" aria-hidden="true"></canvas>
-  <a class="hero__scroll" href="#origin" aria-label="往下捲動">▼ SCROLL</a>
+  <a class="hero__scroll" href="#video" aria-label="往下捲動">▼ SCROLL</a>
+</section>
+
+<!-- ===================== VIDEO ===================== -->
+<section class="section section--dark section--video" id="video">
+  <div class="wrap">
+    <p class="label">▶ DEMO</p>
+    <h2 class="h2">影片示範</h2>
+    <p class="lede reveal">一分半鐘，看 PixelAir 在現場怎麼運作。</p>
+    <div class="video reveal">
+      <button class="video__poster" type="button" id="videoPoster" data-id="GQ8v-xOGxiQ" aria-label="播放 PixelAir 示範影片">
+        <img src="https://i.ytimg.com/vi/GQ8v-xOGxiQ/maxresdefault.jpg" alt="" loading="lazy"
+             onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/GQ8v-xOGxiQ/hqdefault.jpg'">
+        <span class="video__play" aria-hidden="true">▶</span>
+      </button>
+    </div>
+    <p class="video__alt"><a href="https://youtu.be/GQ8v-xOGxiQ" target="_blank" rel="noopener">在 YouTube 上觀看 ↗</a></p>
+  </div>
 </section>
 
 <!-- ===================== ORIGIN ===================== -->
