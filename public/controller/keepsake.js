@@ -25,8 +25,8 @@ import { encounterLabel } from '/shared/encounters.js';
  * box 對話框頂端；status 狀態欄頂端。
  */
 export const KEEPSAKE_FORMATS = {
-  story: { W: 1080, H: 1920, s: 1, box: 220, horizon: 880, back: 1080, front: 1440, status: 1510, rows: 3 },
-  post: { W: 1080, H: 1350, s: 0.8, box: 40, horizon: 520, back: 640, front: 940, status: 1010, rows: 2 },
+  story: { W: 1080, H: 1920, s: 1, box: 220, horizon: 880, back: 1090, front: 1468, status: 1510, rows: 3 },
+  post: { W: 1080, H: 1350, s: 0.8, box: 40, horizon: 520, back: 650, front: 962, status: 1010, rows: 2 },
 };
 const INK = '#141210';
 const WHITE = '#FFFDF7';
@@ -106,18 +106,28 @@ async function qrModules(text) {
 /**
  * 站位：前後兩排，相對畫面中央的 dx 與身高。最熟的站前排、靠自己最近。
  * 後排的腳要高過前排名牌的頂端 —— 第一次排成交錯的一團，前排名牌整塊蓋在後排人的臉上。
+ * 後排一律成對、左右對稱，而且不站正中間：只有一個人時，不管偏一邊（像落單）
+ * 還是站自己正後方（頭從自己的名牌上冒出來，像疊羅漢）都很怪。
+ * 所以 5、6 人時後排 2 位，7、8 人時後排 4 位，其餘站前排。
  */
-const SLOTS = [
-  { row: 'front', dx: -260, h: 280 },
-  { row: 'front', dx: 260, h: 280 },
-  { row: 'front', dx: -450, h: 270 },
-  { row: 'front', dx: 450, h: 270 },
-  { row: 'back', dx: -170, h: 230 },
-  { row: 'back', dx: 170, h: 230 },
-  { row: 'back', dx: -410, h: 225 },
-  { row: 'back', dx: 410, h: 225 },
-];
-const ME_H = 340;
+const FRONT = [{ dx: -290, h: 285 }, { dx: 290, h: 285 }, { dx: -462, h: 275 }, { dx: 462, h: 275 }];
+const BACK = { 2: [-210, 210], 4: [-415, -175, 175, 415] };
+const BACK_H = 235;
+const ME_H = 380;
+
+/** 站位表：依人數決定前後排各幾位（最熟的在前排） */
+export function slotsFor(n) {
+  const nb = n <= 4 ? 0 : n <= 6 ? 2 : 4;
+  const front = FRONT.slice(0, n - nb).map((o) => ({ ...o, row: 'front' }));
+  const back = (BACK[nb] ?? []).map((dx) => ({ dx, h: BACK_H, row: 'back' }));
+  return [...front, ...back];
+}
+
+/**
+ * 細長的角色要畫高一點。拍照生成的角色（寬高比約 0.45）比捏臉的像素角色（0.74）瘦，
+ * 同樣的身高看起來小一號、地板空一大片；依寬高比補到最多 1.2 倍。
+ */
+const heightBoost = (img) => (img ? Math.min(1.2, Math.max(1, 0.74 / (img.width / img.height))) : 1);
 
 /** 肖像最多等 4 秒（avatarPortrait 自己也有逾時）；拿不到就畫名字首字 */
 const portrait = (avatar) => (avatar
@@ -203,7 +213,8 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, ev
   const { W, H, s: S } = F;
   const T = THEMES[persona?.id] ?? THEMES.none;
   const named = peers.filter((p) => p.name);
-  const cast = named.slice(0, SLOTS.length);
+  const cast = named.slice(0, 8);
+  const slots = slotsFor(cast.length);
   const [, qr, mine, ...faces] = await Promise.all([
     loadPixelFont(), qrModules(SHOWCASE_URL), portrait(avatar), ...cast.map((p) => portrait(p.avatar)),
   ]);
@@ -251,9 +262,12 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, ev
 
   // ── 角色：後排先畫
   const cx0 = W / 2;
-  const people = cast.map((p, i) => ({ ...SLOTS[i], p, img: faces[i] }))
-    .map((o) => ({ x: cx0 + o.dx * S, y: F[o.row] + (o.row === 'front' ? -10 : 0), h: o.h * S, img: o.img, label: o.p.name, via: o.p.via?.[0], me: false }));
-  people.push({ x: cx0, y: F.front + 10 * S, h: ME_H * S, img: mine, label: name, me: true });
+  const people = cast.map((p, i) => ({ ...slots[i], p, img: faces[i] }))
+    .map((o) => ({
+      x: cx0 + o.dx * S, y: F[o.row] + (o.row === 'front' ? -10 : 0), h: o.h * S * heightBoost(o.img),
+      img: o.img, label: o.p.name, via: o.p.via?.[0], me: false,
+    }));
+  people.push({ x: cx0, y: F.front + 14 * S, h: ME_H * S * heightBoost(mine), img: mine, label: name, me: true });
   people.sort((a, b) => a.y - b.y);
   for (const o of people) {
     // 腳下的影子：扁的像素橢圓（三層方塊疊出來）
