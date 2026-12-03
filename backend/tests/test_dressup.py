@@ -489,3 +489,18 @@ def test_outfit_palette_lists_every_visible_garment():
     assert dressup.outfit_palette({"outer": "top_hoodie"}, col) == ["#4A6FA5", "#F4F1EA", "#2B2B30"]
     assert dressup.outfit_palette({}, col) == ["#F4F1EA", "#2B2B30"]
     assert dressup.outfit_palette({"bottom": "bottom_dress", "outer": "top_hoodie"}, {"bottom": "#E9A9B8"}) == ["#E9A9B8"]
+
+
+def test_skin_outline_follows_skin_tone():
+    """皮膚外圍的輪廓線跟著膚色走，而且每一種膚色都比膚色本身深：深膚色時輪廓不能比膚色亮。"""
+    base = dressup.base_canvas()
+    cat = dressup._base_label_map(None).copy()
+    dressup._mark_skin_line(base, cat)
+    line = cat == dressup.C_SKIN_LINE
+    assert line.sum() > 1000, "素體上找不到皮膚輪廓"
+
+    for skin in ("#FCE8D8", "#D4936B", "#8D5524", "#3E2716"):
+        rgb = np.asarray(dressup.compose({}, {"skin": skin})).astype(int)
+        edge = float(dressup._luma(rgb)[line].mean())
+        skin_l = float(dressup._luma(dressup._hex(skin)))
+        assert edge < skin_l, f"{skin} 的輪廓（亮度 {edge:.0f}）沒有比膚色（{skin_l:.0f}）深"

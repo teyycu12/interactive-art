@@ -496,6 +496,37 @@ await sleep(400);
 check('正確密鑰通過認證', hostOk);
 check('未認證連線無法發布任務', missionStates.length === 0, `收到 ${missionStates.length} 則`);
 
+// ── 用手機當遙控器：網址的 #key= 就是密鑰，只能給已登入的主辦端 ──
+{
+  const remotes = [];
+  const grab = (d) => { const m = JSON.parse(d); if (m.type === 'HOST_REMOTE') remotes.push(m); };
+  badHost.on('message', grab);
+  badHost.send(JSON.stringify({ type: 'HOST_REQUEST_REMOTE' }));
+  await sleep(200);
+  check('未認證連線拿不到遙控器網址', remotes.length === 0, JSON.stringify(remotes));
+  badHost.off('message', grab);
+  host.on('message', grab);
+  host.send(JSON.stringify({ type: 'HOST_REQUEST_REMOTE' }));
+  await sleep(200);
+  host.off('message', grab);
+  const r = remotes.at(-1);
+  check('已登入的主辦端拿到遙控器網址：密鑰放在 # 後面，附 QR',
+    r?.url?.endsWith(`/host/#key=${HOST_KEY}`) && r.url.indexOf('?') === -1 && r.qr?.startsWith('data:image/svg+xml'),
+    r?.url);
+}
+
+// ── 本機免密鑰：e2e 從本機打，但要擋掉帶代理標頭的（經 ngrok 從外網來） ──
+{
+  const localKey = async (headers) => {
+    const res = await fetch(`http://127.0.0.1:${PORT}/api/host/local-key`, { headers });
+    return { status: res.status, body: await res.json() };
+  };
+  const local = await localKey({});
+  check('本機開的主辦端拿得到密鑰', local.status === 200 && local.body.key === HOST_KEY, JSON.stringify(local));
+  const proxied = await localKey({ 'x-forwarded-for': '203.0.113.9' });
+  check('經代理轉進來的拿不到密鑰', proxied.status === 403 && proxied.body.key === undefined, JSON.stringify(proxied));
+}
+
 // ── 場景主題 ──────────────────────────────────────────────
 // 主辦端依場合切換大螢幕背景。主題選單只由 STAGE_THEME 驅動，
 // 所以認證時就要補送（同尋寶面板的前例），否則重整後不知道目前選的是哪個。

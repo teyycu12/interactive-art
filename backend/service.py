@@ -849,12 +849,15 @@ def _dressup_views(payload: Dict[str, Any], only_front: bool = False):
     if only_front:
         # 預覽：素體的位置固定，只組正面那一塊，不必切三視圖
         img, holes = dressup.compose_front(sel, col, base_id=base_id)
-        # 被圍住的、頭髮擦掉的地方先挖成透明：去背會把透明當背景留著
-        rgba = np.dstack([np.asarray(img), np.where(holes, 0, 255).astype(np.uint8)])
+        rgb = np.asarray(img)
+        # 背景（連到圖邊的白）與被圍住、擦掉的地方挖成透明。不用 _remove_white_background：
+        # 它會把圖裁到剛好包住內容，預覽就會隨穿搭改變大小與位置。這裡改裁固定的取景框
+        alpha = np.where(dressup._outside(rgb) | holes, 0, 255).astype(np.uint8)
+        x0, y0, x1, y1 = dressup.preview_frame(base_id)
+        rgba = np.dstack([rgb, alpha])[y0:y1, x0:x1]
         buf = io.BytesIO()
         Image.fromarray(rgba, "RGBA").save(buf, "PNG")
-        front = base64.b64encode(buf.getvalue()).decode("ascii")
-        return {"front": _remove_white_background(front, shield_mask=None)}, sel, col, None
+        return {"front": base64.b64encode(buf.getvalue()).decode("ascii")}, sel, col, None
     sheet, holes = dressup.compose(sel, col, base_id=base_id, with_holes=True)
     buf = io.BytesIO()
     sheet.save(buf, "PNG")
@@ -902,7 +905,6 @@ def dressup_character():
         from PIL import Image
 
         front = Image.open(io.BytesIO(base64.b64decode(views["front"]))).convert("RGBA")
-        front = front.crop(front.getbbox())
         scale = _DRESSUP_PREVIEW_HEIGHT / front.height
         front = front.resize((max(1, round(front.width * scale)), _DRESSUP_PREVIEW_HEIGHT), Image.NEAREST)
         buf = io.BytesIO()

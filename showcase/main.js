@@ -896,3 +896,25 @@
   lb.addEventListener('click', (e) => { if (e.target !== lbImg) closeLb(); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !lb.hidden) closeLb(); });
 })();
+
+/* ===================== 示範影片：點了才換成 YouTube 播放器 ===================== */
+(() => {
+  const poster = document.getElementById('videoPoster');
+  if (!poster) return;
+  poster.addEventListener('click', () => {
+    // YouTube 內嵌要靠 Referer 辨識是哪個網站在播，沒有就回「錯誤 153」。
+    // 直接雙擊打開 index.html（file://）時瀏覽器不會送 Referer，只能改開 YouTube 分頁。
+    if (location.protocol === 'file:') {
+      window.open(`https://youtu.be/${poster.dataset.id}`, '_blank', 'noopener');
+      return;
+    }
+    const f = document.createElement('iframe');
+    f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.src = `https://www.youtube-nocookie.com/embed/${poster.dataset.id}?autoplay=1&rel=0&playsinline=1`;
+    f.title = 'PixelAir 示範影片';
+    f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen';
+    f.allowFullscreen = true;
+    poster.replaceWith(f);
+    f.focus();
+  });
+})();

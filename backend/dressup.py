@@ -54,7 +54,9 @@ L_NONE, L_PART, L_SKIN, L_HAIR, L_ERASE, L_FIXED, L_TOP = 0, 1, 2, 3, 4, 5, 6
 
 # 換色時每一格歸誰管（組圖時的分類圖）。配件從 ACC0 開始依序編號
 C_FIXED, C_SKIN, C_HAIR, C_TOP, C_OUTER, C_BOTTOM, C_SHOES, C_BG, C_EYES, C_BROWS = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
-C_ACC0 = 10
+# 皮膚外圍的深色輪廓線：顏色跟著選的膚色走，固定比膚色深幾階（SKIN_LINE_RATIO）
+C_SKIN_LINE = 10
+C_ACC0 = 11
 CATEGORY_CODE = {"hair": C_HAIR, "top": C_TOP, "outer": C_OUTER, "bottom": C_BOTTOM, "shoes": C_SHOES}
 # 臉的分類：部件是格子圖（manifest 的 stamp），不是圖層
 FACE_CATEGORIES = ("expression", "brows", "eyes")
@@ -76,7 +78,16 @@ BASE_REF = {
     C_SHOES: (75, 76, 80),
     C_EYES: (48, 24, 16),
     C_BROWS: (73, 46, 35),
+    C_SKIN_LINE: (120, 64, 48),
 }
+
+# 輪廓線 = 膚色 × 這組逐通道比例。比例量自素體原本的膚色 (212,147,107) 與輪廓 (120,64,48)，
+# 所以預設膚色畫出來跟原本一模一樣，膚色換淺換深時輪廓照同樣的比例跟著變，永遠比膚色深一截
+SKIN_LINE_RATIO = (120 / 212, 64 / 147, 48 / 107)
+# 找輪廓：固定色、偏紅的深棕（頭髮的 r-b 不到 60，肩頸處的灰邊是中性色，都不會中），而且貼著皮膚
+SKIN_LINE_RB = 55
+SKIN_LINE_LUM = 125
+SKIN_LINE_NEAR = 3   # 離皮膚幾格以內
 
 # 亮部往白收多少。1 = 照原本的亮度比例收到白：深色（黑髮、黑裙）的亮部會變成一條條
 # 灰白帶，看起來像褪色（2026-10-18 組合測試）。收一半以下才像原本那一階高光
@@ -196,6 +207,26 @@ def front_box(pad: int = 48, base_id: Optional[str] = None) -> tuple:
         x0, x1, y0, y1 = find_figures(Image.fromarray(base_canvas(base_id=key[1])))[0]
         _label_cache[key] = np.array([max(0, x0 - pad), max(0, y0 - pad),
                                       min(CANVAS[0], x1 + pad), min(CANVAS[1], y1 + pad)])
+    return tuple(int(v) for v in _label_cache[key])
+
+
+# 換裝預覽的固定取景框：素體正面那個人，上方與左右多留一點給髮髻、帽子、背包，腳底只留一點。
+# 取景框只跟素體有關、跟選了什麼無關 —— 預覽以前是把「畫出來的東西」裁到剛好，
+# 戴帽子、綁馬尾就比光頭高、比短髮寬，縮放成同樣高度後人會跟著跳大小、位置
+PREVIEW_PAD_TOP = 48
+PREVIEW_PAD_SIDE = 48
+PREVIEW_PAD_BOTTOM = 6
+
+
+def preview_frame(base_id: Optional[str] = None) -> tuple:
+    """換裝預覽的取景框，座標是 compose_front() 回傳那張圖（front_box 那一塊）裡的位置。"""
+    key = ("preview_frame", base_id or default_base())
+    if key not in _label_cache:
+        fx0, fx1, fy0, fy1 = find_figures(Image.fromarray(base_canvas(base_id=key[1])))[0]
+        bx0, by0, bx1, by1 = front_box(base_id=base_id)
+        _label_cache[key] = np.array([max(0, fx0 - PREVIEW_PAD_SIDE - bx0), max(0, fy0 - PREVIEW_PAD_TOP - by0),
+                                      min(bx1 - bx0, fx1 + PREVIEW_PAD_SIDE - bx0),
+                                      min(by1 - by0, fy1 + PREVIEW_PAD_BOTTOM - by0)])
     return tuple(int(v) for v in _label_cache[key])
 
 
@@ -574,6 +605,28 @@ def _apply_face(rgb: np.ndarray, cat: np.ndarray, part: dict, face: dict, origin
                 cat[b] = INK_CLASS[ink["class"]]
 
 
+def _mark_skin_line(rgb: np.ndarray, cat: np.ndarray, only: Optional[np.ndarray] = None) -> None:
+    """合成圖上貼著皮膚的深棕輪廓線，標成 C_SKIN_LINE（原地改 cat）。only：只看這些格子。"""
+    import cv2
+
+    skin = (cat == C_SKIN).astype(np.uint8)
+    if not skin.any():
+        return
+    a = rgb.astype(int)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    line = ((cat == C_FIXED) & (r > g) & (g >= b) & (r - b >= SKIN_LINE_RB) & (_luma(a) < SKIN_LINE_LUM))
+    k = 2 * SKIN_LINE_NEAR + 1
+    near = cv2.dilate(skin, np.ones((k, k), np.uint8)).astype(bool)
+    hit = line & near
+    if only is not None:
+        hit &= only
+    cat[hit] = C_SKIN_LINE
+
+
+def rgbhex(c) -> str:
+    return "#" + "".join(f"{int(round(v)):02X}" for v in c)
+
+
 def compose(selection: Optional[dict] = None, colors: Optional[dict] = None,
             box: Optional[Sequence[int]] = None, base_id: Optional[str] = None,
             with_holes: bool = False):
@@ -602,6 +655,9 @@ def compose(selection: Optional[dict] = None, colors: Optional[dict] = None,
     # 每一格換色時的參考中間調來源：0 = 素體配色，1 = 占位綠
     from_green = np.zeros(cat.shape, dtype=bool)
 
+    # 輪廓線在畫臉之前先找：表情會把五官抹成皮膚，那會讓五官旁邊多出「貼著皮膚」的格子，
+    # 表情就改到了五官範圍以外的輪廓顏色
+    _mark_skin_line(rgb, cat)
     # 臉先畫：瀏海、帽子、眼鏡之後蓋在上面。眉毛先、表情後（表情可能連眼睛一起換）
     face = manifest.get("face")
     for cat_id in ("brows", "expression"):
@@ -623,6 +679,7 @@ def compose(selection: Optional[dict] = None, colors: Optional[dict] = None,
     outer_on = (isinstance(selection.get("outer"), str) and selection["outer"] in parts
                 and "outer" not in hidden and _usable(parts[selection["outer"]], base_id))
     tee_as_outer = np.zeros(cat.shape, dtype=bool)
+    layer_painted = np.zeros(cat.shape, dtype=bool)
     for cat_id in DRAW_ORDER:
         if cat_id in hidden:
             continue
@@ -639,6 +696,7 @@ def compose(selection: Optional[dict] = None, colors: Optional[dict] = None,
             tee = (mask == L_TOP) & (cat == C_HAIR)
             paint = (mask != L_NONE) & (mask != L_ERASE) & ((mask != L_TOP) | tee)
             rgb[paint] = layer_rgb[paint]
+            layer_painted |= paint
             from_green[paint] = False
             tee_as_outer &= ~paint
             cat[mask == L_PART] = code
@@ -665,7 +723,11 @@ def compose(selection: Optional[dict] = None, colors: Optional[dict] = None,
         _recolor(rgb, top_left, BASE_REF[C_TOP], _hex(colors["skin"]))
         cat[top_left] = C_FIXED
 
-    targets = {C_SKIN: colors["skin"], C_HAIR: colors["hair"], C_TOP: colors["top"], C_OUTER: colors["outer"],
+    # 皮膚外圍的輪廓線另外分出來：在合成後的圖上找，素體與各部件圖層（短褲露出的腿）都涵蓋
+    _mark_skin_line(rgb, cat, only=layer_painted)
+
+    line_rgb = np.clip(np.array(_hex(colors["skin"]), dtype=float) * SKIN_LINE_RATIO, 0, 255)
+    targets = {C_SKIN: colors["skin"], C_SKIN_LINE: rgbhex(line_rgb), C_HAIR: colors["hair"], C_TOP: colors["top"], C_OUTER: colors["outer"],
                C_BOTTOM: colors["bottom"], C_SHOES: colors["shoes"], C_EYES: colors["eyes"],
                C_BROWS: colors["brows"]}
     acc_colors = colors.get("acc") or {}

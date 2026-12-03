@@ -23,6 +23,7 @@ import { KitchenScene } from '/screen/scenes/KitchenScene.js';
 import { OfficeScene } from '/screen/scenes/OfficeScene.js';
 import { GymScene } from '/screen/scenes/GymScene.js';
 import { ROOM_W, ROOM_H } from '/screen/scenes/pixelKit.js';
+import { initGuide } from './guide.js';
 
 const $ = (s) => document.querySelector(s);
 const SS_KEY = 'pixelair.hostKey';
@@ -116,6 +117,11 @@ function handle(msg, key) {
 
     case EV.HOST_NPC_STATE:
       renderNpc(msg);
+      break;
+
+    case EV.HOST_REMOTE:
+      // 網址本身不顯示成文字：裡面就是密鑰，留在畫面上會被旁邊的人抄走或拍進照片
+      if (typeof msg.qr === 'string') $('#remote-qr-img').src = msg.qr;
       break;
 
     case EV.HOST_STATE:
@@ -371,12 +377,41 @@ $('#key-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') $('#btn-auth').click();
 });
 
-// 重新整理不必再輸入一次密鑰。用 sessionStorage 而非 localStorage：
-// 關閉分頁即失效，主辦者離開電腦時不會留下可用的憑證。
-try {
-  const saved = sessionStorage.getItem(SS_KEY);
-  if (saved) { $('#key-input').value = saved; connect(saved); }
-} catch { /* 略 */ }
+/**
+ * 開頁時不必手動輸入密鑰的三種情況，依序試（2026-12-03）：
+ *
+ * 1. 網址帶著 `#key=`：主持人用手機掃了控制台上「用手機當遙控器」的 QR。
+ *    讀完立刻從網址列拿掉 —— 留著的話，加入書籤、截圖、轉傳網址都會把密鑰帶出去。
+ * 2. 這一頁重新整理過：sessionStorage 裡還有。用 sessionStorage 而非 localStorage：
+ *    關閉分頁即失效，主辦者離開電腦時不會留下可用的憑證。
+ * 3. 在主持電腦本機開的：伺服器直接把密鑰交給它（判斷條件見 server/localHost.js）。
+ *    架設和主持的人多半不會程式，找不到終端機裡印的那一行。
+ *
+ * 都不成立（例如從區網的另一台電腦開）才停在輸入框。
+ */
+function keyFromHash() {
+  const m = /(?:^#|&)key=([A-Za-z0-9]+)/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  return m[1].toUpperCase();
+}
+
+async function autoLogin() {
+  let key = keyFromHash();
+  if (!key) { try { key = sessionStorage.getItem(SS_KEY); } catch { /* 隱私模式 */ } }
+  if (!key) {
+    $('#key-label').textContent = '連線中…';
+    try {
+      const res = await fetch('/api/host/local-key', { cache: 'no-store' });
+      if (res.ok) key = (await res.json())?.key ?? null;
+    } catch { /* 伺服器沒開：停在輸入框，下面的字會說清楚 */ }
+    $('#key-label').textContent = '請輸入通行密鑰';
+  }
+  if (!key) return;
+  $('#key-input').value = key;
+  connect(key);
+}
+autoLogin();
 
 // ─────────────────────────────────────────────────────────────
 // 任務控制
@@ -718,6 +753,16 @@ const sendScreen = (cmd, value) => {
   lastAction = 'screen';
   ws?.send(JSON.stringify({ type: EV.HOST_SCREEN_CMD, cmd, value }));
 };
+
+// ── 用手機當遙控器：按了才向伺服器要 QR，收起時把圖也清掉 ──
+$('#btn-remote-qr').addEventListener('click', () => {
+  const open = $('#remote-qr').hidden;
+  $('#remote-qr').hidden = !open;
+  $('#btn-remote-qr').setAttribute('aria-expanded', String(open));
+  $('#btn-remote-qr').textContent = open ? '收起遙控器 QR' : '顯示遙控器 QR';
+  if (open) ws?.send(JSON.stringify({ type: EV.HOST_REQUEST_REMOTE }));
+  else $('#remote-qr-img').removeAttribute('src');
+});
 
 let screenDebug = false;
 let screenSound = true;
@@ -3220,4 +3265,14 @@ $('#btn-awards-clear').addEventListener('click', () => {
   if (!ws) return;
   lastAction = 'awards';
   ws.send(JSON.stringify({ type: EV.HOST_AWARDS, action: 'clear' }));
+});
+
+// ─────────────────────────────────────────────────────────────
+// 操作引導（右下角「?」，guide.js）。放在最後：它要用到上面定義的分頁與玩法切換
+// ─────────────────────────────────────────────────────────────
+initGuide({
+  selectTab,
+  getTab: () => activeTab,
+  selectActivity,
+  getActivity: () => $('.act-chip[aria-pressed="true"]')?.dataset.act,
 });

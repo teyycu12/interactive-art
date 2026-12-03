@@ -509,6 +509,7 @@ const { handleRequest } = createHttpLayer({
   getStarters: () => STARTERS,
   photosDir: PHOTOS_DIR,
   buildCommit: BUILD_COMMIT,
+  getHostKey: () => HOST_KEY,
 });
 
 const server = tlsOptions
@@ -2581,6 +2582,17 @@ function handleHostMessage(ws, msg) {
     }
 
     // 大螢幕右下角的合照下載 QR：主持人切換顯示／隱藏
+    case EV.HOST_REQUEST_REMOTE: {
+      // 密鑰放在 # 後面：瀏覽器不會把 fragment 送給伺服器，不會留在 ngrok 或任何代理的請求紀錄
+      // （REVIEW-2026-11-15 B1 的「密鑰在網址參數」問題）。網址的主機部分跟進場 QR 同一套規則
+      const origin = publicOrigin({
+        scheme: SCHEME, port: PORT, lanAddrs: lanAddresses(), publicHost: process.env.PUBLIC_HOST, viewerOrigin: ws.origin,
+      });
+      const url = `${origin.replace(/\/+$/, '')}/host/#key=${HOST_KEY}`;
+      send(ws, EV.HOST_REMOTE, { url, qr: qrSvgDataUrl(url) });
+      break;
+    }
+
     case EV.HOST_PHOTO_QR:
       if (!photoQr) return;
       photoQr.visible = msg.visible === true;
@@ -3108,6 +3120,7 @@ wss.on('connection', (ws, req) => {
       case EV.HOST_SET_BINGO_FACTS:
       case EV.HOST_SET_SCORING:
       case EV.HOST_REQUEST_REPORT:
+      case EV.HOST_REQUEST_REMOTE:
       case EV.HOST_SET_AUTOHOST:
         // 未通過認證的連線一律忽略，不回應也不透露任何狀態
         if (ws.role !== 'host') return;

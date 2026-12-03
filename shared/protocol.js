@@ -183,6 +183,9 @@ export const EV = {
   // ── 活動報告 ─────────────────────────────────────────
   HOST_REQUEST_REPORT: 'HOST_REQUEST_REPORT', // Host → Server：要一份整場的活動報告
   HOST_REPORT: 'HOST_REPORT',                 // Server → Host：參與者與各輪活動的彙整
+  // 用手機當遙控器（2026-12-03）：網址的 #key= 帶著密鑰，掃了就登入。只給已登入的主辦端
+  HOST_REQUEST_REMOTE: 'HOST_REQUEST_REMOTE', // Host → Server：要遙控器的網址與 QR
+  HOST_REMOTE: 'HOST_REMOTE',                 // Server → Host：{url, qr}
 };
 
 /**
