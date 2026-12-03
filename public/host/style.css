@@ -955,3 +955,9 @@ td.export { white-space: nowrap; }
 .rs-toast[hidden] { display: none; }
 @keyframes rs-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 @media (prefers-reduced-motion: reduce) { .rs-toast { animation: none; } }
+
+/* ── 頒獎台 ─────────────────────────────────────────────── */
+.sp-awards { display: flex; gap: 6px; margin-top: 6px; }
+.sp-awards button { flex: 1; min-height: 40px; padding: 6px 8px; font-size: 13px; border-width: 2px; border-radius: 9px; }
+.sp-awards button[hidden] { display: none; }
+#awards-status { margin: 6px 0 0; }

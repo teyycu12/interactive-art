@@ -179,6 +179,8 @@ let config = null;
 let displayName = '';
 /** 伺服器指派的角色 id */
 let myId = null;
+/** 這次頒獎已經告訴過自己是第幾名（重連補送時不要再震一次） */
+let awardsToldShow = null;
 /**
  * 入場路徑，隨 CLIENT_JOIN 回報給伺服器的事件紀錄。拍照、圖庫上傳與換裝的角色都是貼圖，
  * 伺服器分不出來 —— 只有手機知道走過哪一條。null = 不知道（伺服器記成 photo）。
@@ -2998,6 +3000,23 @@ function handleMissionMessage(msg) {
     case EV.DECODE_RESULT:
       handleDecodeResult(msg);
       break;
+
+    case EV.AWARDS_STATE: {
+      // 頒獎台（server/awards.js）：得獎的人手機上被叫上台，結束時提醒看大螢幕上的皇冠
+      if (msg.phase === 'show') {
+        const me = (msg.winners ?? []).find((w) => w.id === myId);
+        if (me && awardsToldShow !== me.place) {
+          awardsToldShow = me.place;
+          vibrate([80, 60, 80, 60, 200]);
+          showToast(`🏆 你是第 ${me.rank} 名！請到大螢幕前領獎`, 8000);
+        }
+      } else {
+        const crown = (msg.crowns ?? []).find((c) => c.id === myId);
+        if (crown && awardsToldShow) showToast('👑 你戴上皇冠了，看看大螢幕上的自己', 5000);
+        awardsToldShow = null;
+      }
+      break;
+    }
 
     case EV.HOOPS_SELF:
       hoopsView = msg.active ? msg.view : null;

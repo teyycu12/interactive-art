@@ -110,6 +110,10 @@ function handle(msg, key) {
       }
       break;
 
+    case EV.AWARDS_STATE:
+      renderAwards(msg);
+      break;
+
     case EV.HOST_NPC_STATE:
       renderNpc(msg);
       break;
@@ -332,6 +336,7 @@ const ERR_SLOT = {
   bingo: '#bingo-err',
   mission: '#mission-err',
   runsheet: '#rs-err',
+  awards: '#awards-err',
   scoring: '#scoring-err',
   report: '#report-err',
 };
@@ -465,6 +470,8 @@ function pickSetupTheme(id) {
 
 function renderTheme(id) {
   currentTheme = id;
+  // 記分牌開關只在有投籃的場景出現（目前是體育館）
+  $('#btn-hoops-board').hidden = !THEME_MAP[id]?.hoops;
   renderRecipes();
   const label = THEME_MAP[id]?.label ?? '';
   $('#event-scene').textContent = label ? `場景：${label}` : '';
@@ -716,6 +723,7 @@ let screenDebug = false;
 let screenSound = true;
 let screenRanks = true;
 let screenJoinQr = false;
+let screenHoopsBoard = true;
 
 function renderScreenSettings(settings, joinQr = null) {
   if (!settings) return;
@@ -734,6 +742,10 @@ function renderScreenSettings(settings, joinQr = null) {
   sound.setAttribute('aria-pressed', String(screenSound));
   sound.textContent = screenSound ? '🔊' : '🔇';
   sound.setAttribute('aria-label', screenSound ? '大螢幕音效：開' : '大螢幕音效：關');
+  screenHoopsBoard = settings.hoopsBoard !== false;
+  const board = $('#btn-hoops-board');
+  board.setAttribute('aria-pressed', String(screenHoopsBoard));
+  board.textContent = screenHoopsBoard ? '籃球記分牌：顯示' : '籃球記分牌：隱藏';
   screenRanks = settings.ranks !== false;
   const ranks = $('#btn-screen-ranks');
   ranks.setAttribute('aria-pressed', String(screenRanks));
@@ -754,6 +766,7 @@ function screenStatus(text) {
 }
 
 $('#btn-screen-ranks').addEventListener('click', () => sendScreen('ranks', !screenRanks));
+$('#btn-hoops-board').addEventListener('click', () => sendScreen('hoopsBoard', !screenHoopsBoard));
 $('#btn-join-qr').addEventListener('click', () => sendScreen('joinqr', !screenJoinQr));
 $('#btn-screen-debug').addEventListener('click', () => sendScreen('debug', !screenDebug));
 $('#btn-screen-sound').addEventListener('click', () => sendScreen('sound', !screenSound));
@@ -3176,3 +3189,35 @@ for (const [id, key] of [['#npc-count-input', 'count'], ['#npc-max', 'max']]) {
 }
 $('#btn-npc-auto').addEventListener('click', () => sendNpc({ library: null }));
 $('#btn-npc-rescan').addEventListener('click', () => sendNpc({ rescan: true }));
+
+// ─────────────────────────────────────────────────────────────
+// 頒獎台（server/awards.js）
+// ─────────────────────────────────────────────────────────────
+let awardsPhase = 'off';
+let awardsCrowns = 0;
+
+function renderAwards(v) {
+  awardsPhase = v.phase === 'show' ? 'show' : 'off';
+  awardsCrowns = Array.isArray(v.crowns) ? v.crowns.length : 0;
+  $('#btn-awards').textContent = awardsPhase === 'show' ? '結束頒獎，戴上皇冠' : '🏆 開始頒獎';
+  $('#btn-awards-clear').hidden = awardsPhase === 'show' || awardsCrowns === 0;
+  const status = $('#awards-status');
+  const names = (v.winners ?? []).map((w) => `第 ${w.rank} 名 ${w.name}`).join('、');
+  status.textContent = awardsPhase === 'show'
+    ? `頒獎中：${names}`
+    : awardsCrowns ? `前 ${awardsCrowns} 名戴著皇冠` : '';
+  status.hidden = !status.textContent;
+}
+
+$('#btn-awards').addEventListener('click', () => {
+  if (!ws) return;
+  if (awardsPhase !== 'show' && awardsCrowns
+    && !confirm('重新頒獎會依現在的名次換掉頭上的皇冠，確定嗎？')) return;
+  lastAction = 'awards';
+  ws.send(JSON.stringify({ type: EV.HOST_AWARDS, action: awardsPhase === 'show' ? 'finish' : 'start' }));
+});
+$('#btn-awards-clear').addEventListener('click', () => {
+  if (!ws) return;
+  lastAction = 'awards';
+  ws.send(JSON.stringify({ type: EV.HOST_AWARDS, action: 'clear' }));
+});

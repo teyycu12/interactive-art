@@ -81,6 +81,7 @@ import { EventLog, sessionName, sessionKind, generationIdOf } from './eventlog.j
 import { pairRule, traitCatalog, buildRule, feasibility, GatherTracker } from './missionRules.js';
 import { DecodeRound } from './decode.js';
 import { AutoHost } from './autohost.js';
+import { AwardCeremony } from './awards.js';
 import { AUTOHOST_CONTENT } from './autohostPlaylist.js';
 import { HoopCourt } from './hoops.js';
 import { hoopsFor } from '../shared/hoops.js';
@@ -244,7 +245,7 @@ let eventInfo = null;
  * 「清除效果」也拿掉了（2026-10-17）：大螢幕上的物件不再能點，走近時的小動畫幾秒後自己消失。
  * ranks：右下角的積分排行要不要顯示（主持人不想讓全場比分數時可以關）。
  */
-const screenSettings = { debug: false, sound: true, ranks: true, joinQr: false };
+const screenSettings = { debug: false, sound: true, ranks: true, joinQr: false, hoopsBoard: true };
 
 /**
  * 大螢幕的進場 QR（server/joinQr.js）。主辦端打開時才產生：網址要用主持人當下連進來的那個
@@ -275,6 +276,9 @@ let bingoFactsCustom = null;
  * 呼叫前這些物件要是全新的（freshEventState）：hydrate 只會加進去，不會清掉上一場的。
  * 快照裡的東西一律要驗：檔案可能被手動改過，壞掉的欄位就當沒有（照預設）。
  */
+/** 頒獎台與前三名的皇冠（每場活動各自的；見 server/awards.js） */
+let awards = new AwardCeremony();
+
 function applyEventSnapshot(snap) {
   if (snap) {
     scores.hydrate(snap.scores);
@@ -303,6 +307,7 @@ function applyEventSnapshot(snap) {
     const r = validateBingoFacts(v, isBlockedName);
     return r.ok ? r.value : null;
   })();
+  awards = new AwardCeremony().hydrate(snap?.awards);
   eventCreatedAt = Number(snap?.createdAt) || Number(snap?.savedAt) || Date.now();
   eventPaused = snap?.paused === true;
   eventLegacy = snap?.legacy === true;
@@ -363,6 +368,7 @@ const snapshotData = () => ({
   // 預設題目不存：之後改版預設題目時，沒改過的活動才會跟著用新版
   personaQuiz: personaQuiz === DEFAULT_PERSONA_QUIZ ? null : personaQuiz,
   bingoFacts: bingoFactsCustom,
+  awards: awards.export(),
   // 只存主持人改過的配分：沒改過就存 null，之後調整預設值時，沒改過的活動才會跟著用新的
   scoring: scoringView().isDefault ? null : editableScoring(SCORING),
 });
@@ -1353,6 +1359,8 @@ function handleJoin(ws, msg) {
   send(ws, EV.MSG_BLOCKS, { userIds: messages.blockedBy(agent.id) });
   sendBingoCatchUp(agent.id);
   sendTopicCatchUp(agent.id);
+  // 頒獎台開著時才進場（或重新整理）的得獎者，手機上也要看到「你是第幾名」
+  if (awards.phase === 'show') sendToAgent(agent.id, EV.AWARDS_STATE, awards.view());
   send(ws, EV.SCORE_SELF, {
     score: scores.totalOf(agent.id),
     delta: 0,
@@ -2327,6 +2335,11 @@ function handleScreenCommand(ws, msg) {
       screenSettings.ranks = msg.value === true;
       blast([...screens, ...hosts], EV.SCREEN_SETTINGS, screenSettingsPayload());
       break;
+    case 'hoopsBoard':
+      // 體育館籃框上方的記分牌。投籃是場邊的小遊戲，主持人要大家專心在任務上時可以先收起來
+      screenSettings.hoopsBoard = msg.value === true;
+      blast([...screens, ...hosts], EV.SCREEN_SETTINGS, screenSettingsPayload());
+      break;
     case 'joinqr':
       // 打開時依主持人這條連線的網址重新產生（換過網路、改從 ngrok 開，QR 都要跟著對）
       if (msg.value === true) {
@@ -2418,6 +2431,20 @@ function handleHostMessage(ws, msg) {
     case EV.HOST_START_BINGO:
       startBingo(ws, msg);
       break;
+
+    case EV.HOST_AWARDS: {
+      const r = msg.action === 'start'
+        ? awards.start(scores.standings(isPresent).slice(0, 10).map((row) => ({ ...row, name: nameOf(row.id) })))
+        : msg.action === 'finish' ? awards.finish()
+          : msg.action === 'clear' ? (awards.clear(), { ok: true })
+            : { ok: false, reason: '不認得的頒獎動作' };
+      if (!r.ok) { send(ws, EV.HOST_REJECT, { reason: r.reason }); return; }
+      const v = awards.view();
+      console.log(`[awards] ${msg.action}　${(v.phase === 'show' ? v.winners : v.crowns).map((w) => nameOf(w.id)).join('、') || '—'}`);
+      blastAll(EV.AWARDS_STATE, v);
+      markDirty();
+      break;
+    }
 
     case EV.HOST_SET_NPC: {
       // 外型：陣列 = 主辦端挑的那幾個（只收真的存在的）；null = 回到自動
@@ -2789,6 +2816,8 @@ wss.on('connection', (ws, req) => {
         send(ws, EV.STAGE_THEME, { theme: stageTheme });
         send(ws, EV.STAGE_EVENT, { event: eventInfo });
         send(ws, EV.SCREEN_SETTINGS, screenSettingsPayload());
+        // 皇冠（與還開著的頒獎台）：投影機重連後前三名頭上照樣戴著
+        send(ws, EV.AWARDS_STATE, awards.view());
         // 一律送：重連前若是暫停中，畫面上還蓋著提示，要靠這則收起
         send(ws, EV.STAGE_PAUSED, { paused: eventPaused });
         send(ws, EV.STAGE_ROSTER, { agents: stage.roster() });
@@ -3020,6 +3049,7 @@ wss.on('connection', (ws, req) => {
         }
         if (court) send(ws, EV.HOOPS_STATE, hoopsPublic());
         send(ws, EV.HOST_NPC_STATE, npcState());
+        send(ws, EV.AWARDS_STATE, awards.view());
         send(ws, EV.HOST_SCORING, scoringView());
         // 主題選單只由 STAGE_THEME 驅動，重整後的主辦端要靠這則才知道目前選的是哪個
         send(ws, EV.STAGE_THEME, { theme: stageTheme });
@@ -3050,6 +3080,7 @@ wss.on('connection', (ws, req) => {
       case EV.HOST_BINGO_DEAL:
       case EV.HOST_SET_TOPICS:
       case EV.HOST_SET_NPC:
+      case EV.HOST_AWARDS:
       case EV.HOST_START_QUIZ:
       case EV.HOST_REVEAL_QUIZ:
       case EV.HOST_END_QUIZ:
