@@ -28,26 +28,23 @@ export const KEEPSAKE_FORMATS = {
   story: { W: 1080, H: 1920, s: 1, box: 220, horizon: 880, back: 1090, front: 1468, status: 1510, rows: 4 },
   post: { W: 1080, H: 1350, s: 0.8, box: 40, horizon: 520, back: 650, front: 962, status: 1010, rows: 2 },
 };
-const INK = '#141210';
-const WHITE = '#FFFDF7';
+const INK = '#1A1D33';
+const WHITE = '#FBF4EC';
 /** 黑框裡字的硬陰影：比黑底亮一階才看得到（陰影用黑色，在黑框上等於沒有） */
-const SHADE = '#544A40';
+const SHADE = '#4A4E66';
 const FONT = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 
 /**
- * 每種人格一個重點色（名牌、數字、自己腳下的光圈），天空用它的淺色。
+ * 專展色系（Pixel Air 主視覺，方案 A／C）：
+ *   夜場深藍 #1A1D33 當框與輪廓、主色橘 #FF8C5A 當重點色、輔色藍紫 #A2B2DA 當天空、
+ *   卡片底 #F2D8C0 當地板、背景米白 #FBF4EC 當白字。
+ * 人格不再各自換色 —— 卡片要跟海報、三折頁放在一起還看得出是同一個展；
+ * 人格靠狀態欄那隻像素動物辨認。
  * sky 由上到下四段，段與段之間用棋盤點陣過渡 —— 老遊戲機沒有漸層，只有抖色。
  */
-const THEMES = {
-  tiger: { accent: '#FF7A2F', sky: ['#FFD9B8', '#FFE6CF', '#FFF0E0', '#FFF7EE'] },
-  peacock: { accent: '#12A89A', sky: ['#9EE3DA', '#BDEDE6', '#D8F5F0', '#EEFBF8'] },
-  koala: { accent: '#7D6BF0', sky: ['#C9C1FF', '#DAD4FF', '#E8E4FF', '#F4F2FF'] },
-  owl: { accent: '#E89B12', sky: ['#9FB4F2', '#BCCBF6', '#D7E0FA', '#EEF2FD'] },
-  chameleon: { accent: '#4FA82E', sky: ['#BFEBA6', '#D3F2C2', '#E5F8DA', '#F3FCEE'] },
-  none: { accent: '#F0477A', sky: ['#FFC2D3', '#FFD6E1', '#FFE6EC', '#FFF3F6'] },
-};
-const GROUND = ['#E8D3A8', '#DDC394'];   // 地磚兩色，跟場上的木地板同一家族
-const GROUND_EDGE = '#C9A877';
+const BRAND = { accent: '#FF8C5A', sky: ['#8E9FD0', '#A2B2DA', '#C2CDE8', '#DDE3F3'] };
+const GROUND = ['#F2D8C0', '#E8C6A6'];   // 卡片底的沙色兩階
+const GROUND_EDGE = '#D2A684';
 
 /** 專題介紹網站（showcase/，部署在 Netlify）。卡片右下角的 QR 連到這裡：分享出去，看的人才知道這是什麼 */
 export const SHOWCASE_URL = 'https://pixelair-tahrd.netlify.app';
@@ -212,7 +209,7 @@ function pixelBox(g, x, y, w, h, { fill = INK, line = WHITE, u = 6 } = {}) {
 export async function makeKeepsake({ name, avatar, persona, peers, score = 0, minutes = null, eventName = '', format = 'story' }) {
   const F = KEEPSAKE_FORMATS[format] ?? KEEPSAKE_FORMATS.story;
   const { W, H, s: S } = F;
-  const T = THEMES[persona?.id] ?? THEMES.none;
+  const T = BRAND;
   const named = peers.filter((p) => p.name);
   const cast = named.slice(0, 8);
   const slots = slotsFor(cast.length);
@@ -273,7 +270,7 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, mi
   for (const o of people) {
     // 腳下的影子：扁的像素橢圓（三層方塊疊出來）
     const sw = o.h * 0.5;
-    g.fillStyle = o.me ? T.accent : 'rgba(80, 52, 20, .22)';
+    g.fillStyle = o.me ? T.accent : 'rgba(26, 29, 51, .18)';
     g.fillRect(o.x - sw / 2, o.y - U, sw, U * 2);
     g.fillRect(o.x - sw / 2 + U * 2, o.y - U * 2, sw - U * 4, U * 4);
     if (o.img) {
@@ -305,7 +302,7 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, mi
     g.fillStyle = INK;
     g.fillRect(o.x - U * 2, by + bh, U * 4, U);
     g.fillRect(o.x - U, by + bh + U, U * 2, U);
-    pixelText(g, o.label, o.x, by + U * 1.5, { base, scale: sc, align: 'center', color: o.me ? WHITE : INK, maxW: tw + 1 });
+    pixelText(g, o.label, o.x, by + U * 1.5, { base, scale: sc, align: 'center', color: INK, maxW: tw + 1 });
     // 怎麼認識的：名牌右上角一個像素小圖（只放最主要的那一種，伺服器排在第一個）
     if (!o.me && SPRITES[o.via]) {
       const iu = Math.max(5, Math.round(6 * S));
@@ -383,7 +380,7 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, mi
       drawSprite(g, icon, left, ry + 27 - ih / 2, iu);
     }
     // 標籤與數值之間的點線，像遊戲的狀態表
-    g.fillStyle = 'rgba(255,253,247,.35)';
+    g.fillStyle = 'rgba(251,244,236,.35)';
     for (let dx = tx + 150; dx < left - 24; dx += U * 3) g.fillRect(dx, ry + 30, U, U);
   });
 
@@ -402,7 +399,7 @@ function cloud(g, x, y, u) {
   g.fillRect(x + u * 3, y, u * 6, u);
   g.fillRect(x + u, y + u, u * 12, u);
   g.fillRect(x, y + u * 2, u * 16, u * 2);
-  g.fillStyle = 'rgba(20,18,16,.08)';
+  g.fillStyle = 'rgba(26,29,51,.08)';
   g.fillRect(x, y + u * 4, u * 16, u);
 }
 
