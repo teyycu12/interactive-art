@@ -394,6 +394,25 @@
     <p class="sheet-brief">今天在現場跟你有過互動的人，配對過的排在最前面。</p>
     <ul class="links-list" id="links-list"></ul>
     <button class="btn-primary" id="btn-keepsake">存成紀念卡</button>
+  </div>
+</div>
+
+<!-- 紀念卡預覽：先讓人看到卡片長什麼樣，再決定存或分享。
+     圖片是真的 <img>，手機上長按就能「加入照片」，不必經過下載 -->
+<div class="sheet" id="keepsake-sheet" hidden>
+  <div class="sheet-inner keepsake-inner" role="dialog" aria-modal="true" aria-labelledby="keepsake-title">
+    <button class="sheet-close" id="btn-keepsake-close" aria-label="關閉">✕</button>
+    <h2 id="keepsake-title">今天的紀念卡</h2>
+    <div class="kp-formats" role="group" aria-label="卡片尺寸">
+      <button class="kp-fmt" data-format="story" aria-pressed="true">限時動態 9:16</button>
+      <button class="kp-fmt" data-format="post" aria-pressed="false">貼文 4:5</button>
+    </div>
+    <div class="kp-stage" id="kp-stage" aria-busy="true">
+      <img id="kp-img" alt="今天的紀念卡" hidden>
+      <span class="kp-wait" id="kp-wait">製作中…</span>
+    </div>
+    <p class="kp-hint">長按圖片可以直接存到相簿</p>
+    <button class="btn-primary" id="btn-keepsake-share" disabled>分享或儲存</button>
     <p class="sheet-msg" id="keepsake-msg" hidden role="status" aria-live="polite"></p>
   </div>
 </div>
