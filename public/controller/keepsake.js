@@ -1,10 +1,15 @@
 /**
- * 今天的紀念卡：自己的角色、名字、人格類型，加上今天遇見的人與怎麼遇見的。
+ * 今天的紀念卡：「今天的合照」。
  *
  * 參考 AI 拍照亭與活動平台的「帶得走的東西」。原本手機上只有「你認識了 N 個人」
  * 這個數字，活動一結束就什麼都沒留下；而那些人正是這場活動真正的產物。
- * 名單來自 server/encounters.js，伺服器已依關係深淺排好序：第一位放大成「今天最有交集的人」。
- * 版面取自年度回顧卡：每種人格一套高飽和配色、像素方塊拼的大數字，一眼認得出是誰的那張。
+ * 名單來自 server/encounters.js，伺服器已依關係深淺排好序。
+ *
+ * 版面像一格像素遊戲畫面：天空、地磚，自己站在中間，今天遇見的人站在旁邊與後面，
+ * 每個人頭上一塊名牌；上方是 RPG 對話框（誰的今天、遇見幾個人），下方是狀態欄。
+ * 中文也畫成像素字（小字級畫好、去掉半透明邊、整數倍放大），英數用 Silkscreen。
+ * 前兩版（整面高彩、收藏卡）被評為「不好看、沒有自己的特色」—— 這個作品的特色
+ * 就是像素角色，所以卡片的主角是「我和今天遇見的人站在一起」，不是數字。
  *
  * 全部在手機上畫，不經伺服器：不多一個端點，也不必把別人的頭像打包傳來傳去 ——
  * 手機本來就有 SOCIAL_SELF 送來的名單與外觀。
@@ -15,56 +20,120 @@ import { encounterLabel } from '/shared/encounters.js';
 
 /**
  * 兩種尺寸。手機上最常見的去處是 IG／FB 限時動態（9:16），4:5 給貼文用。
- * 限動頂端約 200px 會被 App 的頭像列蓋住，內容從 top 以下開始排。
+ * 限動頂端約 200px 會被 App 的頭像列蓋住，那一段只放天空。
+ * s 是場景（角色、名牌）的縮放；horizon 地平線；back／front 後排與前排的腳；
+ * box 對話框頂端；status 狀態欄頂端。
  */
 export const KEEPSAKE_FORMATS = {
-  story: { W: 1080, H: 1920, top: 200, digit: 52, self: 360, peer: 210, row: 6, rowFace: 104, foot: 96 },
-  post: { W: 1080, H: 1350, top: 50, digit: 36, self: 280, peer: 160, row: 0, rowFace: 0, foot: 64 },
+  story: { W: 1080, H: 1920, s: 1, box: 220, horizon: 880, back: 1080, front: 1440, status: 1510, rows: 3 },
+  post: { W: 1080, H: 1350, s: 0.8, box: 40, horizon: 520, back: 640, front: 940, status: 1010, rows: 2 },
 };
-const FONT = 'system-ui, "Noto Sans TC", "PingFang TC", sans-serif';
-const PAPER = '#FFF8EC';
-const M = 80;   // 左右邊界
+const INK = '#141210';
+const WHITE = '#FFFDF7';
+const FONT = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 
 /**
- * 每種人格一套顏色。年度回顧類的卡片能被分享，靠的是「一眼認得出是我的那張」：
- * 同一場活動裡每個人的卡長得一樣，就只是一張截圖。
- * bg 底色、pop 大數字與色塊、ink 寫在底色上的字（已確認對 bg 至少 4.5:1）。
+ * 每種人格一個重點色（名牌、數字、自己腳下的光圈），天空用它的淺色。
+ * sky 由上到下四段，段與段之間用棋盤點陣過渡 —— 老遊戲機沒有漸層，只有抖色。
  */
 const THEMES = {
-  tiger: { bg: '#FF7A1A', pop: '#3A0CA3', ink: '#1F1033' },
-  peacock: { bg: '#00A6A6', pop: '#FFE14D', ink: '#061E22' },
-  koala: { bg: '#B9A7FF', pop: '#1E5E3B', ink: '#1A1530' },
-  owl: { bg: '#233D91', pop: '#FFB000', ink: '#FFF6E5' },
-  chameleon: { bg: '#9BE15D', pop: '#E5137A', ink: '#10240A' },
-  none: { bg: '#FFD23F', pop: '#E4002B', ink: '#1A1A1A' },
+  tiger: { accent: '#FF7A2F', sky: ['#FFD9B8', '#FFE6CF', '#FFF0E0', '#FFF7EE'] },
+  peacock: { accent: '#12A89A', sky: ['#9EE3DA', '#BDEDE6', '#D8F5F0', '#EEFBF8'] },
+  koala: { accent: '#7D6BF0', sky: ['#C9C1FF', '#DAD4FF', '#E8E4FF', '#F4F2FF'] },
+  owl: { accent: '#E89B12', sky: ['#9FB4F2', '#BCCBF6', '#D7E0FA', '#EEF2FD'] },
+  chameleon: { accent: '#4FA82E', sky: ['#BFEBA6', '#D3F2C2', '#E5F8DA', '#F3FCEE'] },
+  none: { accent: '#F0477A', sky: ['#FFC2D3', '#FFD6E1', '#FFE6EC', '#FFF3F6'] },
 };
+const GROUND = ['#E8D3A8', '#DDC394'];   // 地磚兩色，跟場上的木地板同一家族
+const GROUND_EDGE = '#C9A877';
 
-/** 5×7 像素數字：大數字用方塊拼，跟場上的像素角色同一種語言 */
-const DIGITS = {
-  0: ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
-  1: ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
-  2: ['01110', '10001', '00001', '00110', '01000', '10000', '11111'],
-  3: ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
-  4: ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
-  5: ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
-  6: ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
-  7: ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
-  8: ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
-  9: ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
-};
+/**
+ * 站位：前後兩排，相對畫面中央的 dx 與身高。最熟的站前排、靠自己最近。
+ * 後排的腳要高過前排名牌的頂端 —— 第一次排成交錯的一團，前排名牌整塊蓋在後排人的臉上。
+ */
+const SLOTS = [
+  { row: 'front', dx: -260, h: 280 },
+  { row: 'front', dx: 260, h: 280 },
+  { row: 'front', dx: -450, h: 270 },
+  { row: 'front', dx: 450, h: 270 },
+  { row: 'back', dx: -170, h: 230 },
+  { row: 'back', dx: 170, h: 230 },
+  { row: 'back', dx: -410, h: 225 },
+  { row: 'back', dx: 410, h: 225 },
+];
+const ME_H = 340;
 
 /** 肖像最多等 4 秒（avatarPortrait 自己也有逾時）；拿不到就畫名字首字 */
 const portrait = (avatar) => (avatar
   ? Promise.race([avatarPortrait(avatar), new Promise((r) => setTimeout(() => r(null), 4500))]).catch(() => null)
   : Promise.resolve(null));
 
-/** 今天最常做的互動（跨所有人的 via 加總），沒有就回 null。純函式，方便測試 */
-export function topEncounter(peers) {
+/** Silkscreen 只有英數；載不到就退回系統字，卡照樣做得出來 */
+let fontReady = null;
+function loadPixelFont() {
+  if (!fontReady) {
+    fontReady = (async () => {
+      const f = new FontFace('Silkscreen', 'url(/vendor/silkscreen-700.woff2)', { weight: '700' });
+      document.fonts.add(await f.load());
+    })().catch(() => {});
+  }
+  return Promise.race([fontReady, new Promise((r) => setTimeout(r, 2000))]);
+}
+
+/** 今天做過的互動依次數排序（跨所有人的 via 加總）。純函式，方便測試 */
+export function encounterTally(peers) {
   const n = new Map();
   for (const p of peers) for (const v of p.via ?? []) n.set(v, (n.get(v) ?? 0) + 1);
-  let best = null;
-  for (const [id, count] of n) if (!best || count > best.count) best = { id, count };
-  return best;
+  return [...n].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count);
+}
+
+/** 由名字算出固定的亂數種子：同一個人每次存的卡雲朵位置一樣 */
+function seeded(str) {
+  let h = 2166136261;
+  for (const ch of str) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h ^= h >>> 13; return ((h >>> 0) % 10000) / 10000; };
+}
+
+/**
+ * 像素字：先用小字級畫在小畫布上，把半透明的邊（反鋸齒）二值化，再整數倍放大、不平滑。
+ * 中文沒有現成的像素字型可以離線帶著走，這是讓中文跟角色同一種顆粒的辦法。
+ * @returns {number} 實際畫出的寬度
+ */
+function pixelText(g, str, x, y, { base = 16, scale = 3, color = INK, align = 'left', font = FONT, weight = 700, maxW = Infinity } = {}) {
+  const m = document.createElement('canvas').getContext('2d');
+  m.font = `${weight} ${base}px ${font}`;
+  let s = String(str);
+  if (m.measureText(s).width * scale > maxW) s = clip(m, s, maxW / scale);
+  const w = Math.ceil(m.measureText(s).width) + 2;
+  const h = Math.ceil(base * 1.3);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const t = c.getContext('2d');
+  t.font = m.font;
+  t.textBaseline = 'top';
+  t.fillStyle = color;
+  t.fillText(s, 1, Math.round(base * 0.1));
+  const img = t.getImageData(0, 0, w, h);
+  for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] >= 100 ? 255 : 0;
+  t.putImageData(img, 0, 0);
+  const dw = w * scale;
+  const left = align === 'center' ? x - dw / 2 : align === 'right' ? x - dw : x;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(c, Math.round(left), Math.round(y), dw, h * scale);
+  return dw;
+}
+
+/** RPG 對話框：黑底、白色內框、四角缺一格（像素圓角） */
+function pixelBox(g, x, y, w, h, { fill = INK, line = WHITE, u = 6 } = {}) {
+  g.fillStyle = fill;
+  g.fillRect(x + u, y, w - u * 2, h);
+  g.fillRect(x, y + u, w, h - u * 2);
+  g.fillStyle = line;
+  g.fillRect(x + u * 3, y + u * 2, w - u * 6, u);
+  g.fillRect(x + u * 3, y + h - u * 3, w - u * 6, u);
+  g.fillRect(x + u * 2, y + u * 3, u, h - u * 6);
+  g.fillRect(x + w - u * 3, y + u * 3, u, h - u * 6);
 }
 
 /**
@@ -74,210 +143,158 @@ export function topEncounter(peers) {
  */
 export async function makeKeepsake({ name, avatar, persona, peers, score = 0, format = 'story' }) {
   const F = KEEPSAKE_FORMATS[format] ?? KEEPSAKE_FORMATS.story;
-  const { W, H } = F;
+  const { W, H, s: S } = F;
   const T = THEMES[persona?.id] ?? THEMES.none;
   const named = peers.filter((p) => p.name);
-  const best = named[0] ?? null;
-  const rest = F.row ? named.slice(1, 1 + F.row) : [];
-  const restMore = named.length - 1 - rest.length;
-  const [mine, bestFace, ...restFaces] = await Promise.all([
-    portrait(avatar), portrait(best?.avatar), ...rest.map((p) => portrait(p.avatar)),
+  const cast = named.slice(0, SLOTS.length);
+  const [, mine, ...faces] = await Promise.all([
+    loadPixelFont(), portrait(avatar), ...cast.map((p) => portrait(p.avatar)),
   ]);
 
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d');
-  const footY = H - F.foot;
-  // 先畫一次量出內容有多高，再把剩下的空間平均分給區塊之間：
-  // 人少時不會全擠在上半張，人多時也不會壓到頁尾
-  const used = paint(0);
-  const gaps = 3 + (best ? 1 : 0) + (rest.length ? 1 : 0);
-  const spare = footY - 110 - used;
-  if (spare !== 0) paint(Math.max(-30, Math.min(140, spare / gaps)));
-  return c;
+  g.imageSmoothingEnabled = false;
+  const rnd = seeded(name || 'PixelAir');
+  const U = 6;   // 一個「像素」= 6px，所有邊框、雲、地磚都對齊這個格
 
-  function paint(extra) {
-  g.textBaseline = 'alphabetic';
-  g.fillStyle = T.bg;
-  g.fillRect(0, 0, W, H);
+  // ── 天空：四段色，段與段之間兩列棋盤點陣
+  const bandH = Math.round(F.horizon / 4 / U) * U;
+  T.sky.forEach((col, i) => {
+    g.fillStyle = col;
+    g.fillRect(0, i * bandH, W, i === 3 ? F.horizon - i * bandH : bandH);
+    if (i > 0) {
+      g.fillStyle = T.sky[i - 1];
+      for (let yy = 0; yy < 2; yy++) {
+        for (let xx = (yy % 2); xx * U * 2 < W; xx++) g.fillRect(xx * U * 2 + (yy % 2) * U, i * bandH + yy * U * 2, U * 2, U * 2);
+      }
+    }
+  });
+  // 雲：幾團白色方塊，位置由名字決定
+  for (let k = 0; k < 4; k++) {
+    const cx = Math.round((rnd() * (W - 260)) / U) * U;
+    const cy = Math.round((F.box + 360 * S + rnd() * (F.horizon - F.box - 560 * S)) / U) * U;
+    cloud(g, cx, cy, U * (rnd() < 0.5 ? 3 : 4));
+  }
 
-  const font = (weight, px) => { g.font = `${weight} ${px}px ${FONT}`; };
-  const text = (str, x, y, { color = T.ink, weight = 900, px = 40, align = 'left', maxW } = {}) => {
-    font(weight, px);
-    g.fillStyle = color;
-    g.textAlign = align;
-    g.fillText(maxW ? clip(g, str, maxW) : str, x, y);
-  };
-  const face = (img, x, top, h, fallback) => {
-    if (img) {
-      const w = (img.width / img.height) * h;
-      g.imageSmoothingEnabled = false;
-      g.drawImage(img, x - w / 2, top, w, h);
+  // ── 地面：地磚越近越大（假透視），地平線一條深色邊
+  for (let yy = F.horizon, row = 0; yy < H; row++) {
+    const th = Math.round((24 + (yy - F.horizon) * 0.09) / U) * U;
+    const tw = th * 2;
+    const shift = 0;
+    for (let xx = -shift, k = 0; xx < W; xx += tw, k++) {
+      g.fillStyle = GROUND[(k + row) % 2];
+      g.fillRect(xx, yy, tw, th);
+    }
+    yy += th;
+  }
+  g.fillStyle = GROUND_EDGE;
+  g.fillRect(0, F.horizon, W, U * 2);
+
+  // ── 角色：後排先畫
+  const cx0 = W / 2;
+  const people = cast.map((p, i) => ({ ...SLOTS[i], p, img: faces[i] }))
+    .map((o) => ({ x: cx0 + o.dx * S, y: F[o.row] + (o.row === 'front' ? -10 : 0), h: o.h * S, img: o.img, label: o.p.name, me: false }));
+  people.push({ x: cx0, y: F.front + 10 * S, h: ME_H * S, img: mine, label: name, me: true });
+  people.sort((a, b) => a.y - b.y);
+  for (const o of people) {
+    // 腳下的影子：扁的像素橢圓（三層方塊疊出來）
+    const sw = o.h * 0.5;
+    g.fillStyle = o.me ? T.accent : 'rgba(80, 52, 20, .22)';
+    g.fillRect(o.x - sw / 2, o.y - U, sw, U * 2);
+    g.fillRect(o.x - sw / 2 + U * 2, o.y - U * 2, sw - U * 4, U * 4);
+    if (o.img) {
+      const w = (o.img.width / o.img.height) * o.h;
+      g.drawImage(o.img, Math.round(o.x - w / 2), Math.round(o.y - o.h), Math.round(w), Math.round(o.h));
     } else {
-      g.fillStyle = PAPER;
-      g.beginPath();
-      g.arc(x, top + h / 2, h * 0.32, 0, Math.PI * 2);
-      g.fill();
-      text((fallback || '?').slice(0, 1), x, top + h * 0.6, { color: '#3A2E27', px: Math.round(h * 0.28), align: 'center' });
+      g.fillStyle = WHITE;
+      g.fillRect(o.x - o.h * 0.25, o.y - o.h * 0.75, o.h * 0.5, o.h * 0.5);
+      pixelText(g, (o.label || '?').slice(0, 1), o.x, o.y - o.h * 0.68, { base: 16, scale: Math.max(2, Math.round(o.h / 60)), align: 'center' });
     }
-  };
-
-  // 頁首：誰的今天、日期
-  const d = new Date();
-  let y = F.top + 60;
-  text(`${name} 的今天`, M, y, { px: 48, maxW: W - M * 2 - 260 });
-  text(`${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`, W - M, y, { px: 36, weight: 700, align: 'right' });
-
-  // 主角：像素方塊拼的人數。一個人都沒遇見時改放分數；兩個都沒有就只寫一句
-  const hero = named.length ? named.length : score > 0 ? score : null;
-  const heroCaption = named.length ? '個人，今天跟我有過交集' : score > 0 ? '分，這是我今天的成績' : '今天我來過這裡';
-  y += 50 + extra;
-  if (hero != null) {
-    const digits = [...String(hero)];
-    const cell = Math.min(F.digit, Math.floor((W - M * 2) / (digits.length * 6 - 1)));
-    const shadow = Math.round(cell * 0.28);
-    for (const pass of ['shadow', 'face']) {
-      g.fillStyle = pass === 'shadow' ? T.ink : T.pop;
-      const off = pass === 'shadow' ? shadow : 0;
-      digits.forEach((ch, i) => {
-        DIGITS[ch].forEach((rowBits, r) => [...rowBits].forEach((bit, col) => {
-          if (bit === '1') g.fillRect(M + (i * 6 + col) * cell + off, y + r * cell + off, cell, cell);
-        }));
-      });
-    }
-    // 數字右側的像素閃光：只放在一位數留下的空白，不壓字
-    if (digits.length === 1) sparkle(g, M + 6 * cell + (W - M - (M + 6 * cell)) / 2, y + cell * 2.2, Math.round(cell * 0.55), T);
-    y += 7 * cell + shadow + 82;
-    text(heroCaption, M, y, { px: format === 'story' ? 66 : 54, maxW: W - M * 2 });
+  }
+  // 名牌最後畫，才不會被別人擋住
+  for (const o of people) {
+    const sc = o.me ? 3 : 2;
+    const base = o.me ? 14 : 13;
+    const m = g;   // 先量字寬決定名牌寬
+    m.font = `700 ${base}px ${FONT}`;
+    const tw = Math.min(m.measureText(o.label).width * sc, (o.me ? 420 : 170) * Math.max(S, 0.8));
+    const bw = Math.round((tw + U * 6) / U) * U;
+    const bh = Math.round((base * 1.3 * sc + U * 3) / U) * U;
+    const bx = Math.round((o.x - bw / 2) / U) * U;
+    const by = Math.round((o.y - o.h - bh - U * 3) / U) * U;
+    g.fillStyle = INK;
+    g.fillRect(bx + U, by, bw - U * 2, bh);
+    g.fillRect(bx, by + U, bw, bh - U * 2);
+    g.fillStyle = o.me ? T.accent : WHITE;
+    g.fillRect(bx + U, by + U, bw - U * 2, bh - U * 2);
+    // 名牌下方的小三角，指向頭頂
+    g.fillStyle = INK;
+    g.fillRect(o.x - U * 2, by + bh, U * 4, U);
+    g.fillRect(o.x - U, by + bh + U, U * 2, U);
+    pixelText(g, o.label, o.x, by + U * 1.5, { base, scale: sc, align: 'center', color: o.me ? WHITE : INK, maxW: tw });
+  }
+  // ── 上方對話框：誰的今天、遇見幾個人
+  const bx0 = 54;
+  const bw0 = W - bx0 * 2;
+  const bh0 = Math.round((format === 'story' ? 318 : 262) / U) * U;
+  pixelBox(g, bx0, F.box, bw0, bh0);
+  const tx = bx0 + 60;
+  pixelText(g, `${name} 的今天`, tx, F.box + 50, { base: 16, scale: 3, color: WHITE, maxW: bw0 - 120 });
+  const n = named.length;
+  if (n > 0) {
+    const lead = pixelText(g, '遇見了', tx, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE });
+    const num = pixelText(g, String(n), tx + lead + 18, F.box + bh0 - 156, { base: 20, scale: 6, color: T.accent, font: 'Silkscreen, monospace' });
+    pixelText(g, '個人！', tx + lead + num + 30, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE });
   } else {
-    y += 120;
-    text(heroCaption, M, y, { px: 96, maxW: W - M * 2 });
+    pixelText(g, '今天我來過這裡！', tx, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE });
   }
+  // 對話框右下角的「繼續」小三角（RPG 的那個▼）
+  g.fillStyle = T.accent;
+  const ax = bx0 + bw0 - 60;
+  const ay = F.box + bh0 - 54;
+  g.fillRect(ax - U * 3, ay, U * 6, U);
+  g.fillRect(ax - U * 2, ay + U, U * 4, U);
+  g.fillRect(ax - U, ay + U * 2, U * 2, U);
 
-  y += extra;
-  // 自己＋人格貼紙
-  y += (format === 'story' ? 60 : 40) + extra;
-  const selfTop = y;
-  const selfH = named.length ? F.self : Math.round(F.self * 1.35);
-  face(mine, M + selfH * 0.39, selfTop, selfH, name);
-  if (persona) {
-    const sx = M + selfH * 0.78 + 50;
-    const sw = W - M - sx;
-    const lines = wrap(g, persona.strengths ?? '', sw - 72, `600 34px ${FONT}`).slice(0, 3);
-    const sh = 160 + lines.length * 46;
-    g.save();
-    g.translate(sx + sw / 2, selfTop + selfH / 2);
-    g.rotate(-0.06);
-    g.fillStyle = T.ink;
-    g.fillRect(-sw / 2 + 12, -sh / 2 + 12, sw, sh);
-    g.fillStyle = PAPER;
-    g.fillRect(-sw / 2, -sh / 2, sw, sh);
-    const lx = -sw / 2 + 36;
-    let ly = -sh / 2 + 86;
-    text(`${persona.emoji} ${persona.name}`, lx, ly, { color: '#1A1A1A', px: 60 });
-    ly += 52;
-    text(`我是${persona.style}`, lx, ly, { color: '#4A4036', px: 34, weight: 700 });
-    for (const line of lines) {
-      ly += 46;
-      text(line, lx, ly, { color: '#1A1A1A', px: 34, weight: 600 });
-    }
-    g.restore();
-  }
-  y = selfTop + selfH;
+  // ── 下方狀態欄：一行一個數據，標籤靠左、數值靠右
+  const tally = encounterTally(named);
+  const rows = [];
+  if (persona) rows.push(['人格', `${persona.emoji} ${persona.name}`]);
+  if (tally[0]) rows.push(['最常', `${encounterLabel([tally[0].id])} ×${tally[0].count}`]);
+  if (score > 0) rows.push(['分數', `${score}`]);
+  if (!rows.length) rows.push(['狀態', '初次登場']);
+  const shown = rows.slice(0, F.rows);
+  const rowH = 66;
+  const sh = Math.round((shown.length * rowH + 84) / U) * U;
+  pixelBox(g, bx0, F.status, bw0, sh);
+  shown.forEach(([k, v], i) => {
+    const ry = F.status + 46 + i * rowH;
+    pixelText(g, k, tx, ry, { base: 14, scale: 3, color: T.sky[0] });
+    // 標籤與數值之間的點線，像遊戲的狀態表
+    g.fillStyle = 'rgba(255,253,247,.35)';
+    for (let dx = tx + 150; dx < bx0 + bw0 - 360; dx += U * 3) g.fillRect(dx, ry + 30, U, U);
+    pixelText(g, v, bx0 + bw0 - 60, ry, { base: 14, scale: 3, color: WHITE, align: 'right', maxW: 520 });
+  });
 
-  // 今天最有交集的人：伺服器排在第一個（配對過的優先）
-  if (best) {
-    y += (format === 'story' ? 70 : 40) + extra;
-    g.fillStyle = T.ink;
-    g.fillRect(M, y, W - M * 2, 6);
-    y += 66;
-    text('今天最有交集的人', M, y, { px: 40 });
-    const top = y + 24;
-    face(bestFace, M + F.peer * 0.4, top, F.peer, best.name);
-    const tx = M + F.peer * 0.8 + 40;
-    text(best.name, tx, top + F.peer * 0.42, { px: format === 'story' ? 76 : 60, maxW: W - M - tx });
-    // 每一種一起做過的事一個標籤：越多張越像「真的很熟」
-    let cx = tx;
-    let cy = top + F.peer * 0.42 + 40;
-    font(800, 30);
-    for (const id of best.via ?? []) {
-      const label = encounterLabel([id]);
-      if (!label) continue;
-      const w = g.measureText(label).width + 40;
-      if (cx + w > W - M) { cx = tx; cy += 64; }
-      if (cy + 52 > top + F.peer + 20) break;
-      g.fillStyle = T.pop;
-      g.fillRect(cx, cy, w, 52);
-      text(label, cx + 20, cy + 37, { color: readableOn(T.pop), px: 30, weight: 800 });
-      cx += w + 14;
-    }
-    y = top + F.peer;
-  }
-
-  // 其他人一排（只有限動放得下）
-  if (rest.length) {
-    y += 56 + extra;
-    const slots = rest.length + (restMore > 0 ? 1 : 0);
-    const cellW = (W - M * 2) / Math.max(slots, 4);
-    rest.forEach((p, i) => {
-      const cx = M + cellW * i + cellW / 2;
-      face(restFaces[i], cx, y, F.rowFace, p.name);
-      text(p.name, cx, y + F.rowFace + 38, { px: 26, weight: 800, align: 'center', maxW: cellW - 10 });
-    });
-    if (restMore > 0) {
-      const cx = M + cellW * rest.length + cellW / 2;
-      text(`+${restMore}`, cx, y + F.rowFace * 0.62, { px: 56, align: 'center' });
-    }
-    y += F.rowFace + 38;
-  }
-
-  // 頁尾數據：最常做的事、分數
-  const fav = topEncounter(named);
-  const facts = [];
-  if (fav && named.length > 1) facts.push(`最常${encounterLabel([fav.id])} ×${fav.count}`);
-  if (score > 0 && named.length) facts.push(`拿了 ${score} 分`);
-  if (facts.length) text(facts.join('　'), M, footY, { px: 38, weight: 800, maxW: W - M * 2 - 200 });
-  text('PixelAir', W - M, footY, { px: 30, weight: 800, align: 'right' });
-  return y;
-  }
+  // ── 頁尾：作品名與日期，寫在地磚上
+  const d = new Date();
+  const footY = Math.min(H - 70, F.status + sh + 40);
+  pixelText(g, 'PIXELAIR', bx0 + 6, footY, { base: 10, scale: 3, color: INK, font: 'Silkscreen, monospace' });
+  pixelText(g, `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
+    bx0 + bw0 - 6, footY, { base: 10, scale: 3, color: INK, align: 'right', font: 'Silkscreen, monospace' });
+  return c;
 }
 
-/** 像素十字閃光（中心一格＋四個方向兩格） */
-function sparkle(g, cx, cy, u, T) {
-  const cells = [[0, 0], [0, -1], [0, -2], [0, 1], [0, 2], [-1, 0], [-2, 0], [1, 0], [2, 0]];
-  g.fillStyle = T.ink;
-  for (const [dx, dy] of cells) g.fillRect(cx + dx * u - u / 2 + u * 0.25, cy + dy * u - u / 2 + u * 0.25, u, u);
-  g.fillStyle = PAPER;
-  for (const [dx, dy] of cells) g.fillRect(cx + dx * u - u / 2, cy + dy * u - u / 2, u, u);
-}
-
-/** 色塊上寫字：選深字或白字裡較清楚的那個（同 QUIZ_CHOICES 的 ink 規則） */
-function readableOn(hex) {
-  const lin = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.05) ? '#FFFFFF' : '#1A1A1A';
-}
-
-/** 依寬度斷行（中文逐字斷） */
-function wrap(g, str, maxW, fontSpec) {
-  g.font = fontSpec;
-  const lines = [];
-  let line = '';
-  for (const ch of str) {
-    if (line && g.measureText(line + ch).width > maxW) { lines.push(line); line = ch === '、' ? '' : ch; }
-    else line += ch;
-  }
-  if (line) lines.push(line);
-  // 最後一行只剩一個字很難看（「…感染\n力」）：從上一行挪一個字下來
-  const n = lines.length;
-  if (n > 1 && [...lines[n - 1]].length === 1) {
-    const prev = [...lines[n - 2]];
-    lines[n - 1] = prev.pop() + lines[n - 1];
-    lines[n - 2] = prev.join('');
-  }
-  return lines;
+/** 像素雲：三層方塊疊成的一團 */
+function cloud(g, x, y, u) {
+  g.fillStyle = WHITE;
+  g.fillRect(x + u * 3, y, u * 6, u);
+  g.fillRect(x + u, y + u, u * 12, u);
+  g.fillRect(x, y + u * 2, u * 16, u * 2);
+  g.fillStyle = 'rgba(20,18,16,.08)';
+  g.fillRect(x, y + u * 4, u * 16, u);
 }
 
 /** canvas 轉成 PNG blob（預覽與分享共用同一份，不重畫） */
