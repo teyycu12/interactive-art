@@ -20,7 +20,7 @@ import {
 import { COLOR_FAMILY_MAP } from '/shared/colorFamily.js';
 import { WORDCLOUD } from '/shared/wordcloud.js';
 import { avatarImage, avatarPortrait } from '/shared/avatarSprite.js';
-import { makeKeepsake, saveKeepsake } from './keepsake.js';
+import { makeKeepsake, keepsakeBlob, saveKeepsake } from './keepsake.js';
 import { ChatLog } from './chatlog.js';
 import { encounterLabel } from '/shared/encounters.js';
 import { AvatarRenderer } from './avatarRenderer.js';
@@ -1634,7 +1634,6 @@ function openLinks() {
     li.append(face, who);
     list.append(li);
   }
-  $('#keepsake-msg').hidden = true;
   linksSheet.hidden = false;
   pushOverlay(linksSheet, { onEscape: closeLinks, restoreTo: $('#links-strip') });
 }
@@ -1645,25 +1644,86 @@ function closeLinks() {
   popOverlay(linksSheet);
 }
 
-/** 畫紀念卡並交給系統分享或下載。兩顆按鈕（名單面板、離場頁）共用 */
-async function saveTodayCard(btn, msgEl) {
+// ── 紀念卡預覽 ───────────────────────────────────────────
+// 原本一按就直接跳分享選單或下載，看不到卡片長什麼樣；iPhone 下載還要開新分頁再長按。
+// 現在先在面板裡顯示成 <img>，長按就能存，下面再放分享鍵。
+const keepsakeSheet = $('#keepsake-sheet');
+let keepsakeFormat = 'story';
+/** 這次開面板畫好的卡：{ story?: {blob, url}, post?: {...} }。關面板時釋放 */
+let keepsakeCards = {};
+let keepsakeToken = 0;
+
+function openKeepsake(trigger) {
+  keepsakeCards = {};
+  $('#keepsake-msg').hidden = true;
+  keepsakeSheet.hidden = false;
+  pushOverlay(keepsakeSheet, { onEscape: closeKeepsake, restoreTo: trigger });
+  showKeepsake(keepsakeFormat);
+}
+
+function closeKeepsake() {
+  if (keepsakeSheet.hidden) return;
+  keepsakeSheet.hidden = true;
+  keepsakeToken += 1;   // 還在畫的那張畫完也不要塞回來
+  for (const card of Object.values(keepsakeCards)) URL.revokeObjectURL(card.url);
+  keepsakeCards = {};
+  $('#kp-img').removeAttribute('src');
+  popOverlay(keepsakeSheet);
+}
+
+async function showKeepsake(format) {
+  keepsakeFormat = format;
+  for (const b of keepsakeSheet.querySelectorAll('.kp-fmt')) b.setAttribute('aria-pressed', String(b.dataset.format === format));
+  const img = $('#kp-img');
+  const stage = $('#kp-stage');
+  const share = $('#btn-keepsake-share');
+  stage.dataset.format = format;
+  share.disabled = true;
+  let card = keepsakeCards[format];
+  if (!card) {
+    const token = ++keepsakeToken;
+    img.hidden = true;
+    $('#kp-wait').textContent = '製作中…';
+    $('#kp-wait').hidden = false;
+    stage.setAttribute('aria-busy', 'true');
+    try {
+      const canvas = await makeKeepsake({
+        name: displayName,
+        avatar: config,
+        persona: PERSONA_RESULT_MAP[personaAnswers?.resultId] ?? null,
+        peers: lastPeers,
+        score: myScore,
+        format,
+      });
+      const blob = await keepsakeBlob(canvas);
+      if (token !== keepsakeToken) return;   // 畫的時候切了尺寸或關了面板
+      card = keepsakeCards[format] = { blob, url: URL.createObjectURL(blob) };
+    } catch {
+      if (token !== keepsakeToken) return;
+      $('#kp-wait').textContent = '紀念卡沒做成，請關掉再試一次。';
+      stage.setAttribute('aria-busy', 'false');
+      return;
+    }
+  }
+  img.src = card.url;
+  img.hidden = false;
+  $('#kp-wait').hidden = true;
+  stage.setAttribute('aria-busy', 'false');
+  share.disabled = false;
+}
+
+async function shareKeepsake() {
+  const card = keepsakeCards[keepsakeFormat];
+  if (!card) return;
+  const btn = $('#btn-keepsake-share');
   btn.disabled = true;
-  const label = btn.textContent;
-  btn.textContent = '製作中…';
   try {
-    const card = await makeKeepsake({
-      name: displayName,
-      avatar: config,
-      persona: PERSONA_RESULT_MAP[personaAnswers?.resultId] ?? null,
-      peers: lastPeers,
-    });
-    const how = await saveKeepsake(card, `紀念卡-${displayName}.png`);
-    if (how === 'downloaded') (msgEl ? showKeepsakeMsg : showToast)('已下載紀念卡。iPhone 會開新分頁，長按圖片即可儲存。');
+    const how = await saveKeepsake(card.blob, `紀念卡-${displayName}.png`);
+    if (how === 'downloaded') showKeepsakeMsg('已下載紀念卡。也可以直接長按上面的圖片存到相簿。');
   } catch {
-    (msgEl ? showKeepsakeMsg : showToast)('紀念卡沒做成，請再試一次。');
+    showKeepsakeMsg('沒有存成功，請長按上面的圖片存到相簿。');
   } finally {
     btn.disabled = false;
-    btn.textContent = label;
   }
 }
 
@@ -1673,11 +1733,18 @@ function showKeepsakeMsg(text) {
   el.hidden = false;
 }
 
+keepsakeSheet.querySelectorAll('.kp-fmt').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.format !== keepsakeFormat) showKeepsake(b.dataset.format);
+}));
+$('#btn-keepsake-share').addEventListener('click', shareKeepsake);
+$('#btn-keepsake-close').addEventListener('click', closeKeepsake);
+keepsakeSheet.addEventListener('click', (e) => { if (e.target === keepsakeSheet) closeKeepsake(); });
+
 $('#links-strip').addEventListener('click', openLinks);
 $('#btn-links-close').addEventListener('click', closeLinks);
 linksSheet.addEventListener('click', (e) => { if (e.target === linksSheet) closeLinks(); });
-$('#btn-keepsake').addEventListener('click', (e) => saveTodayCard(e.currentTarget, $('#keepsake-msg')));
-$('#btn-keepsake-farewell').addEventListener('click', (e) => saveTodayCard(e.currentTarget, null));
+$('#btn-keepsake').addEventListener('click', (e) => openKeepsake(e.currentTarget));
+$('#btn-keepsake-farewell').addEventListener('click', (e) => openKeepsake(e.currentTarget));
 
 showScreen(hasSavedCharacter() ? 'return' : 'entry');
 
@@ -3273,11 +3340,15 @@ $('#btn-confirm-exit').addEventListener('click', () => {
   clearInterval(bingoTimer);
   closeBingo();
   renderBingo();
+  closeKeepsake();   // 疊在名單面板上，先關上面那層
   closeLinks();
   quiz = null;
   myChoice = null;
   closeQuiz();
+  // 分數歸零只是畫面；離場頁的紀念卡還要寫今天拿了幾分
+  const scoreToday = myScore;
   setScore(0);
+  myScore = scoreToday;
 
   sendMsg(EV.CLIENT_LEAVE);
   // 讓退出訊息送達後才關閉連線，避免它被 close 交握截斷
@@ -3826,7 +3897,11 @@ let quizTimer = null;
 /** 倒數基準：收到題目當下 + remainingMs。手機時鐘常常不準，不能用絕對時戳。 */
 let quizDeadline = 0;
 
+/** 紀念卡要寫今天拿了幾分 */
+let myScore = 0;
+
 function setScore(score) {
+  myScore = Number(score) || 0;
   $('#score-chip').replaceChildren(
     document.createTextNode(String(score)),
     Object.assign(document.createElement('small'), { textContent: '分' }),
