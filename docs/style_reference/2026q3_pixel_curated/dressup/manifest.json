@@ -234,28 +234,10 @@
       "prompt": "a snug knitted beanie pulled down over the top of the head and the forehead edge, with a folded cuff at the bottom and a small pom-pom on top. Profile: the cuff sits just above the eyebrows. Back: the beanie covers the top of the head down to just above the ears."
     },
     {
-      "id": "acc_headband",
-      "category": "acc",
-      "label": "頭巾",
-      "prompt": "a bandana tied as a headband across the forehead just above the eyebrows, with a small knot and two short tails at the back. Profile: the band runs across the forehead to the back of the head with the knot and tails. Back: the knot and two short tails hanging at the back of the head."
-    },
-    {
       "id": "acc_chain",
       "category": "acc",
       "label": "項鍊",
       "prompt": "a thin metal chain necklace, NOT beads and NOT a rope of round balls: the chain is a slim line only ONE pixel cell thick, drawn as a continuous line alternating light and dark green cells to read as small metal links, with a clear one-cell darker outline only where it crosses the light t-shirt. It hangs in a V shape from both sides of the neck down over the chest on top of the t-shirt and ends in one small flat diamond-shaped pendant (about 2 by 2 cells) at the centre of the chest. Profile: a thin one-cell line running from the neck down the front of the chest to the pendant. Back: only a thin one-cell line around the back of the neck."
-    },
-    {
-      "id": "acc_wristbands",
-      "category": "acc",
-      "label": "護腕",
-      "prompt": "a black studded wristband on each wrist, wide enough to be seen: a thick dark band with two or three small metal studs. Front: one on each wrist. Profile: the band around the visible wrist. Back: one on each wrist."
-    },
-    {
-      "id": "acc_cape",
-      "category": "acc",
-      "label": "披風",
-      "prompt": "a long cape fastened at the neck with a small clasp, hanging down the back to about knee height. Front: the cape's two edges fall from the shoulders down both sides of the body and a small clasp at the neck. Profile: the cape hangs from the neck down the back, sticking out slightly from the body. Back: the cape covers the whole back as one large piece."
     },
     {
       "id": "expr_grin",
