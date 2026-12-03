@@ -33,6 +33,13 @@ const WHITE = '#FBF4EC';
 /** 黑框裡字的硬陰影：比黑底亮一階才看得到（陰影用黑色，在黑框上等於沒有） */
 const SHADE = '#4A4E66';
 const FONT = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+/**
+ * 像素中文（Fusion Pixel 12px 比例寬，OFL-1.1）：只用在對話框標題與名牌這種短字。
+ * 字級一定要是 12 的整數倍（24、36、48、60），不然像素會被內插成半格、糊掉；
+ * 只有 400 一種粗細，不能設 700 —— 瀏覽器自己加粗會把每個像素往外抹一圈。
+ * 狀態欄這種小字、長字仍用 FONT。載不到時退回 FONT，卡照樣做得出來。
+ */
+const PIXEL_CJK = `"Fusion Pixel 12", ${FONT}`;
 
 /**
  * 專展色系（Pixel Air 主視覺，方案 A／C）：
@@ -133,16 +140,23 @@ const portrait = (avatar) => (avatar
   ? Promise.race([avatarPortrait(avatar), new Promise((r) => setTimeout(() => r(null), 4500))]).catch(() => null)
   : Promise.resolve(null));
 
-/** Silkscreen 只有英數；載不到就退回系統字，卡照樣做得出來 */
+/**
+ * Silkscreen（英數）與 Fusion Pixel（中文，約 600KB）。兩個各自載、各自失敗：
+ * 載不到的就退回系統字，卡照樣做得出來。只在第一次開紀念卡時才下載。
+ */
 let fontReady = null;
 function loadPixelFont() {
   if (!fontReady) {
-    fontReady = (async () => {
-      const f = new FontFace('Silkscreen', 'url(/vendor/silkscreen-700.woff2)', { weight: '700' });
+    const add = async (family, url, weight) => {
+      const f = new FontFace(family, `url(${url})`, { weight });
       document.fonts.add(await f.load());
-    })().catch(() => {});
+    };
+    fontReady = Promise.allSettled([
+      add('Silkscreen', '/vendor/silkscreen-700.woff2', '700'),
+      add('Fusion Pixel 12', '/vendor/fusion-pixel-12.woff2', '400'),
+    ]);
   }
-  return Promise.race([fontReady, new Promise((r) => setTimeout(r, 2000))]);
+  return Promise.race([fontReady, new Promise((r) => setTimeout(r, 4000))]);
 }
 
 /** 今天做過的互動依次數排序（跨所有人的 via 加總）。純函式，方便測試 */
@@ -169,8 +183,9 @@ function seeded(str) {
  */
 function pixelText(g, str, x, y, { base = 16, scale = 3, color = INK, align = 'left', font = FONT, weight = 700, maxW = Infinity, shadow = null } = {}) {
   const px = base * scale;
-  const cjk = !font.includes('Silkscreen');
-  g.font = `${cjk ? Math.max(weight, 700) : weight} ${px}px ${font}`;
+  // 系統字一律粗體才撐得住；像素字型照它自己的粗細（Fusion 只有 400，硬加粗會糊）
+  const w8 = font === PIXEL_CJK ? 400 : font.includes('Silkscreen') ? weight : Math.max(weight, 700);
+  g.font = `${w8} ${px}px ${font}`;
   let s = String(str);
   if (g.measureText(s).width > maxW) s = clip(g, s, maxW);
   const w = g.measureText(s).width;
@@ -178,7 +193,7 @@ function pixelText(g, str, x, y, { base = 16, scale = 3, color = INK, align = 'l
   g.textBaseline = 'top';
   // 硬陰影：往右下錯開一格、不模糊，像老遊戲對話框裡的字
   if (shadow) {
-    const o = Math.max(3, Math.round(px / 14));
+    const o = font === PIXEL_CJK ? scale : Math.max(3, Math.round(px / 14));   // 像素字：剛好錯開字的一格
     g.fillStyle = shadow;
     g.fillText(s, Math.round(x) + o, Math.round(y + px * 0.1) + o);
   }
@@ -285,9 +300,9 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, mi
   // 名牌最後畫，才不會被別人擋住
   for (const o of people) {
     const sc = o.me ? 3 : 2;
-    const base = o.me ? 14 : 13;
+    const base = 12;   // 像素字型的原生字級，只放大整數倍
     // 先量字寬決定名牌寬：用實際要畫的字級量（小字量了再乘倍數會差幾 px，名字就被截成「Y…」）
-    g.font = `700 ${base * sc}px ${FONT}`;
+    g.font = `400 ${base * sc}px ${PIXEL_CJK}`;
     const tw = Math.ceil(Math.min(g.measureText(o.label).width, (o.me ? 420 : 170) * Math.max(S, 0.8)));
     const bw = Math.round((tw + U * 6) / U) * U;
     const bh = Math.round((base * 1.3 * sc + U * 3) / U) * U;
@@ -302,7 +317,7 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, mi
     g.fillStyle = INK;
     g.fillRect(o.x - U * 2, by + bh, U * 4, U);
     g.fillRect(o.x - U, by + bh + U, U * 2, U);
-    pixelText(g, o.label, o.x, by + U * 1.5, { base, scale: sc, align: 'center', color: INK, maxW: tw + 1 });
+    pixelText(g, o.label, o.x, by + U * 1.5, { base, scale: sc, align: 'center', color: INK, maxW: tw + 1, font: PIXEL_CJK });
     // 怎麼認識的：名牌右上角一個像素小圖（只放最主要的那一種，伺服器排在第一個）
     if (!o.me && SPRITES[o.via]) {
       const iu = Math.max(5, Math.round(6 * S));
@@ -316,18 +331,17 @@ export async function makeKeepsake({ name, avatar, persona, peers, score = 0, mi
   pixelBox(g, bx0, F.box, bw0, bh0);
   const tx = bx0 + 60;
   // 第一行：這場活動的名稱（主辦端設定的）。分享出去時看的人才知道這是什麼場合
-  // 中文用 17px 放大 2 倍：12px 放大 3 倍時「數、轉、譯」這種筆畫多的字會糊成一團
   pixelText(g, eventName || 'PixelAir', tx, F.box + 44, eventName
-    ? { base: 17, scale: 2, color: T.accent, maxW: bw0 - 120 }
+    ? { base: 12, scale: 3, color: T.accent, maxW: bw0 - 120, font: PIXEL_CJK }
     : { base: 12, scale: 3, color: T.accent, font: 'Silkscreen, monospace' });
-  pixelText(g, `${name} 的今天`, tx, F.box + 104, { base: 16, scale: 3, color: WHITE, maxW: bw0 - 120, shadow: SHADE });
+  pixelText(g, `${name} 的今天`, tx, F.box + 104, { base: 12, scale: 4, color: WHITE, maxW: bw0 - 120, shadow: SHADE, font: PIXEL_CJK });
   const n = named.length;
   if (n > 0) {
-    const lead = pixelText(g, '遇見了', tx, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE, shadow: SHADE });
+    const lead = pixelText(g, '遇見了', tx, F.box + bh0 - 118, { base: 12, scale: 5, color: WHITE, shadow: SHADE, font: PIXEL_CJK });
     const num = pixelText(g, String(n), tx + lead + 18, F.box + bh0 - 156, { base: 20, scale: 6, color: T.accent, font: 'Silkscreen, monospace', shadow: SHADE });
-    pixelText(g, '個人！', tx + lead + num + 30, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE, shadow: SHADE });
+    pixelText(g, '個人！', tx + lead + num + 30, F.box + bh0 - 118, { base: 12, scale: 5, color: WHITE, shadow: SHADE, font: PIXEL_CJK });
   } else {
-    pixelText(g, '今天我來過這裡！', tx, F.box + bh0 - 118, { base: 16, scale: 4, color: WHITE, shadow: SHADE });
+    pixelText(g, '今天我來過這裡！', tx, F.box + bh0 - 118, { base: 12, scale: 5, color: WHITE, shadow: SHADE, font: PIXEL_CJK });
   }
   // 對話框右下角的「繼續」小三角（RPG 的那個▼）
   g.fillStyle = T.accent;

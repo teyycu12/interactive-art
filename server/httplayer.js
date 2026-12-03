@@ -139,6 +139,11 @@ function resolveStatic(urlPath) {
     return path.join(ROOT, 'node_modules', '@fontsource', 'silkscreen', 'files', 'silkscreen-latin-700-normal.woff2');
   }
 
+  // 紀念卡對話框與名牌的像素中文（Fusion Pixel 12px，OFL-1.1）。只開這一個檔
+  if (urlPath === '/vendor/fusion-pixel-12.woff2') {
+    return path.join(ROOT, 'node_modules', '@fontsource', 'fusion-pixel-12px-proportional-tc', 'files', 'fusion-pixel-12px-proportional-tc-latin-400-normal.woff2');
+  }
+
   // NUL 位元組會讓底層 fs 呼叫的路徑在 C 層被截斷，先擋掉
   if (urlPath.includes('\0')) return null;
 
