@@ -20,14 +20,16 @@ const SETTINGS = { minPeople: 2, restMs: 1000, startDelayMs: 0, retryMs: 5000 };
 function venue(over = {}) {
   const v = {
     present: 3, paused: false, quiz: false, quizRevealed: false, wordcloud: false, wordcloudResult: false, bingo: false,
+    awards: false, scored: true, quizEndsAt: null, quizAnswered: 0, wordcloudAnswered: null, doneCount: {},
     missions: [], done: new Set(), spots: [{ id: 'tbl_1', label: '1號桌' }],
     sent: [], reject: null, seq: 0,
     ...over,
   };
   v.status = () => ({
     present: v.present, paused: v.paused, quiz: v.quiz, quizRevealed: v.quizRevealed, wordcloud: v.wordcloud,
-    wordcloudResult: v.wordcloudResult, bingo: v.bingo, missions: [...v.missions],
-    missionDone: (id) => v.done.has(id), spots: v.spots,
+    wordcloudResult: v.wordcloudResult, bingo: v.bingo, awards: v.awards, missions: [...v.missions],
+    missionDone: (id) => v.done.has(id), missionDoneCount: (id) => v.doneCount[id] ?? 0,
+    quizEndsAt: v.quizEndsAt, quizAnswered: v.quizAnswered, wordcloudAnswered: v.wordcloudAnswered, spots: v.spots,
   });
   v.run = (msg) => {
     v.sent.push(msg);
@@ -41,6 +43,12 @@ function venue(over = {}) {
       case 'HOST_DISMISS_WORDCLOUD': v.wordcloudResult = false; break;
       case 'HOST_PUBLISH_MISSION': v.missions.push(`m${++v.seq}`); break;
       case 'HOST_CLOSE_MISSION': v.missions = v.missions.filter((id) => id !== msg.missionId); break;
+      case 'HOST_AWARDS':
+        if (msg.action === 'start') {
+          if (!v.scored) return { ok: false, reason: '場上還沒有人得分，沒有人可以上台' };
+          v.awards = true;
+        } else v.awards = false;
+        break;
     }
     return { ok: true };
   };
@@ -337,7 +345,8 @@ describe('節目內容檔', () => {
     const { playlist, quizPool, wordcloudPool, settings } = AUTOHOST_CONTENT;
     assert.ok(settings.minPeople >= 2);
     for (const step of playlist) {
-      assert.ok(['mission', 'quiz', 'wordcloud'].includes(step.kind), step.kind);
+      assert.ok(['mission', 'quiz', 'wordcloud', 'awards'].includes(step.kind), step.kind);
+      if (step.kind === 'awards') assert.ok(step.showMs >= 5000, '頒獎台至少停幾秒，讓人看得到誰上台');
       if (step.kind === 'mission') {
         const kinds = Array.isArray(step.missionType) ? step.missionType : [step.missionType];
         for (const k of kinds) {
@@ -361,3 +370,123 @@ describe('節目內容檔', () => {
     for (const w of wordcloudPool) assert.ok(typeof w === 'string' && w.trim());
   });
 });
+
+describe('頒獎（2026-12-03）', () => {
+  const awardsHost = (v) => host(v, { playlist: [{ kind: 'awards', showMs: 15_000 }, { kind: 'wordcloud', answerMs: 10_000, resultMs: 3000 }] });
+
+  test('上台 showMs 後自己結束頒獎（戴上皇冠），休息後接下一項', () => {
+    const v = venue();
+    const ah = awardsHost(v);
+    ah.tick(0);
+    assert.deepEqual(v.sent.at(-1), { type: 'HOST_AWARDS', action: 'start' });
+    ah.tick(14_000);
+    assert.equal(v.awards, true, '時間還沒到不收');
+    ah.tick(15_000);
+    assert.deepEqual(v.sent.at(-1), { type: 'HOST_AWARDS', action: 'finish' });
+    ah.tick(16_000);
+    assert.equal(v.sent.at(-1).type, 'HOST_START_WORDCLOUD');
+  });
+
+  test('沒有人得分：伺服器拒絕，這一項跳過，直接接下一項', () => {
+    const v = venue({ scored: false });
+    const ah = awardsHost(v);
+    ah.tick(0);
+    assert.equal(v.sent.at(-1).type, 'HOST_START_WORDCLOUD');
+    assert.match(ah.view().lastReason, /沒有人得分/);
+  });
+
+  test('主持人自己開的頒獎還在台上：自動主持等它結束', () => {
+    const v = venue({ awards: true });
+    const ah = host(v);
+    ah.tick(10_000);
+    assert.deepEqual(v.sent, []);
+    assert.equal(ah.view().phase, 'manual');
+  });
+});
+
+describe('跳過（2026-12-03）', () => {
+  test('任務進行中按跳過：結算它，休息後接下一項', () => {
+    const v = venue();
+    const ah = host(v);
+    ah.tick(0);
+    const id = v.missions[0];
+    assert.equal(ah.skip(1000), '配對');
+    assert.deepEqual(v.sent.at(-1), { type: 'HOST_CLOSE_MISSION', missionId: id });
+    assert.equal(ah.view(1000).phase, 'rest');
+    ah.tick(2000);
+    assert.equal(v.sent.at(-1).type, 'HOST_START_QUIZ');
+  });
+
+  test('問答進行中按跳過：收題，不再出這一段剩下的題目', () => {
+    const v = venue();
+    const ah = host(v, { playlist: [{ kind: 'quiz', count: 3, talkMs: 0, durationMs: 20_000 }, { kind: 'wordcloud', answerMs: 10_000, resultMs: 3000 }] });
+    ah.tick(0);
+    ah.skip(500);
+    assert.equal(v.sent.at(-1).type, 'HOST_END_QUIZ');
+    ah.tick(2000);
+    assert.equal(v.sent.at(-1).type, 'HOST_START_WORDCLOUD', '跳到下一項，不是下一題');
+  });
+
+  test('文字雲進行中按跳過：收題也收起結果', () => {
+    const v = venue();
+    const ah = host(v, { playlist: [{ kind: 'wordcloud', answerMs: 10_000, resultMs: 3000 }] });
+    ah.tick(0);
+    ah.skip(500);
+    assert.deepEqual(types(v).slice(-2), ['HOST_CLOSE_WORDCLOUD', 'HOST_DISMISS_WORDCLOUD']);
+    assert.equal(v.wordcloud || v.wordcloudResult, false);
+  });
+
+  test('休息中按跳過：跳過下一項', () => {
+    const v = venue({ present: 1 });   // 人不夠，停在等人
+    const ah = host(v);
+    ah.tick(0);
+    assert.equal(ah.view().next, '配對');
+    assert.equal(ah.skip(0), '配對');
+    assert.equal(ah.view().next, '問答');
+    v.present = 3;
+    ah.tick(10_000);
+    assert.equal(v.sent.at(-1).type, 'HOST_START_QUIZ');
+  });
+
+  test('自動主持關著：跳過不做任何事', () => {
+    const v = venue();
+    const ah = host(v);
+    ah.setEnabled(false, 0);
+    assert.equal(ah.skip(0), null);
+    assert.deepEqual(v.sent, []);
+  });
+});
+
+describe('主辦端的倒數與進度（2026-12-03）', () => {
+  test('任務：剩幾秒、完成幾人', () => {
+    const v = venue({ present: 5 });
+    const ah = host(v);
+    ah.tick(0);
+    v.doneCount[v.missions[0]] = 3;
+    const p = ah.view(4000).progress;
+    assert.equal(p.remainingMs, 6000);
+    assert.equal(p.done, 3);
+    assert.equal(p.total, 5);
+    assert.equal(p.doneLabel, '完成');
+  });
+
+  test('問答：第幾題、這題作答幾人、離停止作答剩多久', () => {
+    const v = venue({ present: 4 });
+    const ah = host(v, { playlist: [{ kind: 'quiz', count: 3, talkMs: 0, durationMs: 20_000 }] });
+    ah.tick(0);
+    v.quizEndsAt = 20_000;
+    v.quizAnswered = 2;
+    const p = ah.view(5000).progress;
+    assert.equal(p.round, '第 1/3 題');
+    assert.equal(p.remainingMs, 15_000);
+    assert.deepEqual([p.done, p.total, p.doneLabel], [2, 4, '作答']);
+  });
+
+  test('沒有在跑時沒有進度', () => {
+    const v = venue({ present: 1 });
+    const ah = host(v);
+    ah.tick(0);
+    assert.equal(ah.view().progress, null);
+  });
+});
+

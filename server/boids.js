@@ -17,7 +17,7 @@
 
 import {
   BOIDS, MAX_SPEED, MAX_FORCE, BOUNDARY_MARGIN, BOUNDARY_WEIGHT,
-  OBSTACLE_WEIGHT, IDLE_MOTION,
+  OBSTACLE_WEIGHT, idleMotion,
   AGENT_BODY_DISTANCE,
 } from './config.js';
 import { STAGE } from '../shared/protocol.js';
@@ -387,7 +387,7 @@ export function integrateBoids(agent, agents, dt, affinity = null) {
   const [obsX, obsY] = obstacleForce(agent);
   // 漫遊擾動是「無鄰居時仍要動」的來源，因此它正是 IDLE_MOTION 要關掉的東西。
   // 'flock' 模式關掉它之後，三力在孤身一人時全為零，角色自然停住。
-  const [wanderX, wanderY] = IDLE_MOTION === 'wander'
+  const [wanderX, wanderY] = idleMotion.mode === 'wander'
     ? wanderForce(agent, dt)
     : [0, 0];
 

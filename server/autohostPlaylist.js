@@ -7,7 +7,11 @@
  * 所以每一項都很短（30–90 秒），一輪大約 5 分鐘；不管什麼時候走進來，
  * 一分鐘內一定會碰到一項可以玩的。任務都選「要開口才做得完」的
  * （見 docs/notes/INTERACTION-DESIGN.md「這個機制需不需要開口講話」）。
- * 第一項是「同一種／不同動物」配對：進場的動物問卷是必答的（shared/persona.js），每個人都有類型。
+ * 第一項是「找不同動物」配對：進場的動物問卷是必答的（shared/persona.js），每個人都有類型。
+ *
+ * 2026-12-03 拿掉「找同一種動物」：發任務前的檢查只擋「一組都配不成」，場上只要有兩個人同類就會發，
+ * 剩下沒有同類的人永遠做不完（專展實測遇到）。找不同就沒有這個問題 —— 場上只要有兩種動物，
+ * 每個人都至少找得到一個不同的人；全場同一種時檢查會擋下，自動主持直接跳過這一項。
  */
 
 export const AUTOHOST_SETTINGS = {
@@ -25,16 +29,16 @@ export const AUTOHOST_SETTINGS = {
  * - quiz：從 QUIZ_POOL 依序連續出 count 題。talkMs 先看題目（talkKind 'read' = 畫面寫「先看題目」，
  *   不寫「討論」）、durationMs 作答、公布後停 revealMs 收題接下一題
  * - wordcloud：依序從 WORDCLOUD_POOL 取下一題；answerMs 收答案、resultMs 結果停留
+ * - awards：頒獎台（server/awards.js），showMs 後結束頒獎、前三名戴上皇冠
  * - minPeople / maxPeople：這一項需要的人數，不符合就跳過這一項
  */
 export const AUTOHOST_PLAYLIST = [
-  {
-    kind: 'mission', missionType: ['SAME_TRAIT', 'DIFF_TRAIT'], traitKey: 'persona', target: 1, limitMs: 60_000,
-    label: { SAME_TRAIT: '找跟你同一種動物的人', DIFF_TRAIT: '找跟你不同動物的人' },
-  },
+  { kind: 'mission', label: '找跟你不同動物的人', missionType: 'DIFF_TRAIT', traitKey: 'persona', target: 1, limitMs: 60_000 },
   { kind: 'mission', label: '兩人解碼', missionType: 'DECODE', target: 1, codeLength: 4, limitMs: 90_000 },
   { kind: 'quiz', count: 3, talkMs: 5_000, talkKind: 'read', durationMs: 10_000, revealMs: 3_000 },
   { kind: 'wordcloud', answerMs: 40_000, resultMs: 12_000 },
+  // 一輪的最後頒獎：目前在場的前三名上台，showMs 後收起、戴上皇冠。沒有人得分就跳過這一項
+  { kind: 'awards', showMs: 15_000 },
 ];
 
 /**

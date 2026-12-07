@@ -385,3 +385,15 @@ export const RATE_LIMIT = {
  * 以 PIXELAIR_IDLE_MOTION=still 啟動即可，不需要動任何程式邏輯。
  */
 export const IDLE_MOTION = process.env.PIXELAIR_IDLE_MOTION || 'wander';
+
+/**
+ * 執行中的閒置行為（2026-12-03）。IDLE_MOTION 是開機時的預設值，主持人可以在主辦端
+ * 「大螢幕 → 閒置漫遊」隨時切換 wander ↔ still（index.js 的 setIdleMotion，存進快照）。
+ *
+ * arbiter.js 與 boids.js 每一拍讀 `idleMotion.mode`，**不要**再讀 IDLE_MOTION 常數 ——
+ * 那樣切換按了也不會生效。中途切換不需要額外處理：
+ *   wander → still：自主項乘 0，arbiter 的餘弦煞停從當下的速度慢慢停住，不會急煞
+ *   still → wander：Boids 影子速度一直都有在整合，直接接手
+ */
+export const idleMotion = { mode: IDLE_MOTION };
+export const IDLE_MOTION_MODES = ['wander', 'still', 'flock'];

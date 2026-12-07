@@ -63,6 +63,8 @@ if (PREVIEW) { document.documentElement.classList.add('is-preview'); sfx.setEnab
 let ranksOn = true;
 /** 體育館籃框上方的記分牌（主辦端可以收起來） */
 let hoopsBoardOn = true;
+/** 配對過的人之間的常駐連線（主辦端「大螢幕 → 配對連線」）。配對當下的光束不受影響 */
+let linksOn = false;
 let ranksCount = 0;
 const syncRanks = () => { document.getElementById('ranks').hidden = !ranksOn || ranksCount === 0; };
 
@@ -74,6 +76,8 @@ function applySettings(settings) {
   ranksOn = settings.ranks !== false;
   syncRanks();
   hoopsBoardOn = settings.hoopsBoard !== false;
+  // 配對過的人之間的常駐連線：預設關（伺服器沒帶這個欄位＝舊版伺服器，也當作關）
+  linksOn = settings.links === true;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -729,7 +733,7 @@ const LINK_FRESH_MS = 6000;
  * 空無一人處的線只會讓畫面變髒。
  */
 function drawLinks(now) {
-  if (links.length === 0) return;
+  if (!linksOn || links.length === 0) return;
   const wallNow = Date.now();
 
   ctx.save();

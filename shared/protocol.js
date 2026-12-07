@@ -121,6 +121,7 @@ export const EV = {
   AWARDS_STATE: 'AWARDS_STATE',               // Server → 全部：{phase: 'off'|'show', winners, crowns}（server/awards.js）
   // 專展自動主持（server/autohost.js）：狀態放在 HOST_STATE 的 autohost 欄位
   HOST_SET_AUTOHOST: 'HOST_SET_AUTOHOST',     // Host → Server：開關 {enabled}
+  HOST_AUTOHOST_SKIP: 'HOST_AUTOHOST_SKIP',   // Host → Server：跳過目前這一項（沒在跑就跳過下一項）
   MISSION_COUNTDOWN: 'MISSION_COUNTDOWN',     // Server → All：自動主持的任務快結束了，倒數 {id, title, ms}
   HOST_START_BINGO: 'HOST_START_BINGO',       // Host → Server：開一輪 {durationMs?}
   HOST_END_BINGO: 'HOST_END_BINGO',           // Host → Server：結束本輪

@@ -34,7 +34,7 @@ import { DEFAULT_THEME, isSelectableTheme, THEME_MAP } from '../shared/themes.js
 import {
   TICK_MS, MAX_MESSAGE_BYTES, MAX_NAME_LENGTH, RATE_LIMIT, HOST_KEY_LENGTH, SCORING,
   BINGO_COUNTDOWN_MS, PERSISTENCE, VISION_HOST, VISION_PORT, GREET, EVENTS,
-  CLIENT_SYNC_MAX_BUFFERED, STAGE_SYNC_MAX_BUFFERED, NPC,
+  CLIENT_SYNC_MAX_BUFFERED, STAGE_SYNC_MAX_BUFFERED, NPC, idleMotion,
 } from './config.js';
 import { Stage, tokensMatch } from './state.js';
 import { NpcDirector } from './npc.js';
@@ -219,8 +219,14 @@ const autohost = new AutoHost({
     wordcloud: wordcloud.isActive,
     wordcloudResult: wordcloudResultShown,
     bingo: bingo.isActive,
+    awards: awards.phase === 'show',
     missions: missions.actives.map((m) => m.id),
     missionDone: missionDoneByAll,
+    missionDoneCount,
+    // 主辦端看倒數與進度用（autohost.progress）
+    quizEndsAt: quiz.current?.endsAt ?? null,
+    quizAnswered: quiz.tally().answered,
+    wordcloudAnswered: wordcloud.cloud()?.participants ?? null,
     spots: missionOptions().spots,
   }),
   run: autohostRun,
@@ -244,8 +250,28 @@ let eventInfo = null;
  * 剩下的除錯視圖不落地：那是臨時檢查用的，重開後不該還開著。
  * 「清除效果」也拿掉了（2026-10-17）：大螢幕上的物件不再能點，走近時的小動畫幾秒後自己消失。
  * ranks：右下角的積分排行要不要顯示（主持人不想讓全場比分數時可以關）。
+ * links：配對過的人之間的常駐連線（2026-12-03 預設關：人一多整個畫面都是線，蓋住角色）。
+ *   配對當下那一道光束不受影響 —— 那是「剛配對成功」的回饋，一兩秒就消失。
+ * wander：閒置的角色要不要在場上漫遊。這一項不是畫面設定，是伺服器的移動規則（config.js 的
+ *   idleMotion），只是開關放在同一排；值以 idleMotion.mode 為準，這裡只是給主辦端顯示用。
+ * links 與 wander 落地進快照：主持人特地關掉的，伺服器重開不該又冒出來。
  */
-const screenSettings = { debug: false, sound: true, ranks: true, joinQr: false, hoopsBoard: true };
+const screenSettings = {
+  debug: false, sound: true, ranks: true, joinQr: false, hoopsBoard: true,
+  links: snapshot?.screen?.links === true,
+  wander: true,
+};
+
+/** 閒置漫遊開關（主辦端「大螢幕 → 閒置漫遊」）。'flock' 是只能用環境變數指定的折衷模式，開關只切 wander／still */
+function setIdleMotion(mode) {
+  idleMotion.mode = mode;
+  screenSettings.wander = mode !== 'still';
+}
+if (snapshot?.screen?.idleMotion === 'wander' || snapshot?.screen?.idleMotion === 'still') {
+  setIdleMotion(snapshot.screen.idleMotion);
+} else {
+  setIdleMotion(idleMotion.mode);
+}
 
 /**
  * 大螢幕的進場 QR（server/joinQr.js）。主辦端打開時才產生：網址要用主持人當下連進來的那個
@@ -369,6 +395,8 @@ const snapshotData = () => ({
   personaQuiz: personaQuiz === DEFAULT_PERSONA_QUIZ ? null : personaQuiz,
   bingoFacts: bingoFactsCustom,
   awards: awards.export(),
+  // 大螢幕上主持人特地切過的：配對連線、閒置漫遊（見 screenSettings）
+  screen: { links: screenSettings.links, idleMotion: idleMotion.mode },
   // 只存主持人改過的配分：沒改過就存 null，之後調整預設值時，沒改過的活動才會跟著用新的
   scoring: scoringView().isDefault ? null : editableScoring(SCORING),
 });
@@ -1551,7 +1579,9 @@ function checkMission(msg) {
   const target = spec.verify === 'gather' ? 1 : Number(msg.target);
   const check = feasibility(built.rule, {
     target,
-    agents: [...stage.agents.keys()],
+    // 只算連線中的人：斷線的角色還會在場上留 AGENT_TTL_MS，但他不在現場、輸入不了配對碼。
+    // 算進去的話，場上唯一一個不同動物的人剛好斷線，「找不同」還是會被判定做得完（2026-12-03）
+    agents: [...stage.agents.keys()].filter((id) => controllers.has(id)),
     ctx: ruleCtx,
     connected: (a, b) => graph.neighbors(a).has(b),
   });
@@ -2338,6 +2368,18 @@ function handleScreenCommand(ws, msg) {
       screenSettings.ranks = msg.value === true;
       blast([...screens, ...hosts], EV.SCREEN_SETTINGS, screenSettingsPayload());
       break;
+    case 'links':
+      screenSettings.links = msg.value === true;
+      markDirty();
+      blast([...screens, ...hosts], EV.SCREEN_SETTINGS, screenSettingsPayload());
+      break;
+    case 'wander':
+      setIdleMotion(msg.value === true ? 'wander' : 'still');
+      console.log(`[stage] 閒置漫遊：${msg.value === true ? '開' : '關'}`);
+      events.log('idle_motion', { mode: idleMotion.mode });
+      markDirty();
+      blast([...screens, ...hosts], EV.SCREEN_SETTINGS, screenSettingsPayload());
+      break;
     case 'hoopsBoard':
       // 體育館籃框上方的記分牌。投籃是場邊的小遊戲，主持人要大家專心在任務上時可以先收起來
       screenSettings.hoopsBoard = msg.value === true;
@@ -2467,6 +2509,14 @@ function handleHostMessage(ws, msg) {
         inBackground(refreshNpcLooks(), 'npc');
       } else if (msg.rescan === true) inBackground(refreshNpcLooks(), 'npc');
       else pushNpcState();
+      break;
+    }
+
+    case EV.HOST_AUTOHOST_SKIP: {
+      const skipped = autohost.skip();
+      if (skipped === null) { send(ws, EV.HOST_REJECT, { reason: '自動主持沒有開' }); return; }
+      events.log('autohost_skip', { label: skipped });
+      pushHostState();
       break;
     }
 
@@ -3122,6 +3172,7 @@ wss.on('connection', (ws, req) => {
       case EV.HOST_REQUEST_REPORT:
       case EV.HOST_REQUEST_REMOTE:
       case EV.HOST_SET_AUTOHOST:
+      case EV.HOST_AUTOHOST_SKIP:
         // 未通過認證的連線一律忽略，不回應也不透露任何狀態
         if (ws.role !== 'host') return;
         handleHostMessage(ws, msg);
@@ -3194,6 +3245,13 @@ function autohostRun(msg) {
 }
 
 /** 這個任務場上每個（連線中的）人都做完了嗎 */
+/** 這個任務場上（連線中）有幾個人做完了：主辦端自動主持面板的「完成 3/5」 */
+function missionDoneCount(id) {
+  const m = missions.get(id);
+  if (!m) return 0;
+  return [...controllers.keys()].filter((agentId) => missions.progressOf(id, agentId) >= m.target).length;
+}
+
 function missionDoneByAll(id) {
   const m = missions.get(id);
   if (!m || !controllers.size) return false;
@@ -3302,7 +3360,11 @@ const loop = startTicker({
       lastAutohostAt = now;
       try { autohost.tick(now); } catch (err) { console.error('[autohost]', err); }
       const v = autohost.view(now);
-      const sig = JSON.stringify({ ...v, restMs: v.restMs > 0 });
+      // 倒數秒數不算變動（主辦端自己數）；結束時間換了（下一題、文字雲收題）才推
+      const sig = JSON.stringify({
+        ...v, restMs: v.restMs > 0,
+        progress: v.progress && { ...v.progress, remainingMs: undefined, endsAt: v.progress.endsAt && Math.round(v.progress.endsAt / 1000) },
+      });
       if (sig !== lastAutohostSig) { lastAutohostSig = sig; pushHostState(); }
     }
 

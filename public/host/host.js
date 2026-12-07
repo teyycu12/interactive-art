@@ -769,6 +769,8 @@ let screenSound = true;
 let screenRanks = true;
 let screenJoinQr = false;
 let screenHoopsBoard = true;
+let screenWander = true;
+let screenLinks = false;
 
 function renderScreenSettings(settings, joinQr = null) {
   if (!settings) return;
@@ -787,6 +789,14 @@ function renderScreenSettings(settings, joinQr = null) {
   sound.setAttribute('aria-pressed', String(screenSound));
   sound.textContent = screenSound ? '🔊' : '🔇';
   sound.setAttribute('aria-label', screenSound ? '大螢幕音效：開' : '大螢幕音效：關');
+  screenWander = settings.wander !== false;
+  const wander = $('#btn-wander');
+  wander.setAttribute('aria-pressed', String(screenWander));
+  wander.textContent = screenWander ? '閒置漫遊：開' : '閒置漫遊：關';
+  screenLinks = settings.links === true;
+  const links = $('#btn-links');
+  links.setAttribute('aria-pressed', String(screenLinks));
+  links.textContent = screenLinks ? '配對連線：開' : '配對連線：關';
   screenHoopsBoard = settings.hoopsBoard !== false;
   const board = $('#btn-hoops-board');
   board.setAttribute('aria-pressed', String(screenHoopsBoard));
@@ -812,6 +822,8 @@ function screenStatus(text) {
 
 $('#btn-screen-ranks').addEventListener('click', () => sendScreen('ranks', !screenRanks));
 $('#btn-hoops-board').addEventListener('click', () => sendScreen('hoopsBoard', !screenHoopsBoard));
+$('#btn-wander').addEventListener('click', () => sendScreen('wander', !screenWander));
+$('#btn-links').addEventListener('click', () => sendScreen('links', !screenLinks));
 $('#btn-join-qr').addEventListener('click', () => sendScreen('joinqr', !screenJoinQr));
 $('#btn-screen-debug').addEventListener('click', () => sendScreen('debug', !screenDebug));
 $('#btn-screen-sound').addEventListener('click', () => sendScreen('sound', !screenSound));
@@ -827,6 +839,27 @@ let autohostOn = false;
 $('#btn-autohost').addEventListener('click', () => {
   lastAction = 'runsheet';
   ws?.send(JSON.stringify({ type: EV.HOST_SET_AUTOHOST, enabled: !autohostOn }));
+});
+
+// 進行中那一項的倒數：伺服器只在結束時間換了才推（見 index.js 的 lastAutohostSig），秒數在這裡自己數
+let autohostEndsAtLocal = null;
+let autohostTotalMs = null;
+const fmtAutohostLeft = (ms) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+function paintAutohostClock() {
+  if (autohostEndsAtLocal === null) return;
+  const left = autohostEndsAtLocal - Date.now();
+  $('#autohost-time').textContent = `剩 ${fmtAutohostLeft(left)}`;
+  const pct = autohostTotalMs ? Math.min(100, Math.max(0, (left / autohostTotalMs) * 100)) : 0;
+  $('#autohost-bar').style.width = `${pct}%`;
+}
+setInterval(paintAutohostClock, 500);
+
+$('#btn-autohost-skip').addEventListener('click', () => {
+  lastAction = 'runsheet';
+  ws?.send(JSON.stringify({ type: EV.HOST_AUTOHOST_SKIP }));
 });
 
 function renderAutohost(v) {
@@ -851,6 +884,32 @@ function renderAutohost(v) {
   if (autohostOn && v.lastReason) notes.push(`上次跳過：${v.lastReason}`);
   $('#autohost-detail').textContent = notes.join(' ');
   $('#autohost-detail').hidden = notes.length === 0;
+
+  // 倒數與進度：只在有一項在跑時出現
+  const p = v.phase === 'running' ? v.progress : null;
+  const box = $('#autohost-progress');
+  box.hidden = !p;
+  if (p) {
+    if (typeof p.remainingMs === 'number') {
+      const endsAt = Date.now() + p.remainingMs;
+      // 同一段倒數（只是別的欄位變了）不要重設進度條的總長
+      if (autohostEndsAtLocal === null || Math.abs(endsAt - autohostEndsAtLocal) > 1500) autohostTotalMs = p.remainingMs;
+      autohostEndsAtLocal = endsAt;
+    } else {
+      autohostEndsAtLocal = null;
+      $('#autohost-time').textContent = '';
+      $('#autohost-bar').style.width = '0%';
+    }
+    $('#autohost-done').textContent = p.done === null || p.done === undefined ? '' : `${p.doneLabel ?? '完成'} ${p.done}/${p.total}`;
+    $('#autohost-round').textContent = p.round ?? '';
+    paintAutohostClock();
+  } else {
+    autohostEndsAtLocal = null;
+  }
+  // 跳過：在跑就是「跳過這一項」，在等就是「跳過下一項」
+  const skip = $('#btn-autohost-skip');
+  skip.hidden = !autohostOn || !['running', 'rest', 'waiting'].includes(v.phase);
+  skip.textContent = v.phase === 'running' ? '跳過這一項' : `跳過下一項（${v.next ?? '—'}）`;
 }
 
 $('#btn-screen-shot').addEventListener('click', () => {
