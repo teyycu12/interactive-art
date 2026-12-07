@@ -20,9 +20,7 @@ import { createScene, pinnedSceneId } from './scenes/registry.js';
 import { DEFAULT_THEME, isThemeId, THEME_MAP } from '/shared/themes.js';
 import {
   drawCharacter, drawNameplate, drawEmote, drawOffline, emoteIsPosed,
-  measureNameplate, NAMEPLATE_DROP,
 } from '/shared/character.js';
-import { layoutNameplates } from '/shared/nameplateLayout.js';
 import { stageViewport, onStageViewportChange } from './stageViewport.js';
 import { Sfx } from './sfx.js';
 import { renderGroupPhoto } from './photoRender.js';
@@ -187,8 +185,6 @@ switchScene(pinnedSceneId() ?? (isThemeId(savedTheme) ? savedTheme : DEFAULT_THE
 const roster = new Map();
 /** 內插後的顯示座標：伺服器 30Hz，畫面 60Hz，直接套用會有階梯感 */
 const view = new Map();
-/** 名牌目前畫在哪（相對原位的位移）。逐幀朝避讓結果內插，人走動時名牌滑過去而不是跳過去 */
-const plateOffset = new Map();
 /** 剛完成配對的角色，用於畫面上的短暫強調 */
 const pulse = new Map();
 
@@ -328,7 +324,6 @@ function connect() {
           // 首次名冊同樣不報（那只是本機還沒有名冊，不是有人離場）。
           if (!firstRoster) toast(`${roster.get(id).name} 離開了`);
           roster.delete(id); view.delete(id); pulse.delete(id); arrivals.delete(id);
-          plateOffset.delete(id);
           voxels?.dispose(id);
         }
         syncJoinQr();
@@ -982,10 +977,9 @@ function drawFrame(now) {
   // 依 Y 軸排序，讓視覺上較近（偏下）的角色蓋住較遠的（§6 風險 2）
   const sorted = [...latest].sort((p, q) => p.y - q.y);
 
-  // 名牌先排版（避讓要看到全場的名牌才排得出來），畫的時候再跟著各自的角色一起畫：
-  // 名牌跟角色在同一個前後順序裡 —— 有人從前面經過時，後面那人的名字會被他擋住。
+  // 名牌跟著各自的角色一起畫：名牌跟角色在同一個前後順序裡 —— 有人從前面經過時，
+  // 後面那人的名字會被他擋住。位置固定在腳底下（見 drawPlate），不做避讓。
   const frames = new Map();
-  const plates = [];
   for (const a of sorted) {
     const v = view.get(a.id);
     const pos = toScreen(v);
@@ -996,11 +990,8 @@ function drawFrame(now) {
     // 名牌字級跟著角色一起遠小近大，否則遠處的人會頂著一塊過大的名牌
     const name = entry?.name ?? a.id;
     const fontSize = Math.max(10, height * 0.12);
-    const { w, h } = measureNameplate(ctx, name, { fontSize });
     frames.set(a.id, { v, pos, height, entry, name, fontSize });
-    plates.push({ id: a.id, x: pos.x, y: pos.y + NAMEPLATE_DROP, w, h });
   }
-  const plateTarget = layoutNameplates(plates, { bottom: innerHeight });
 
   // 體素角色先全部畫進圖集，下面的迴圈再一個個貼回來 ——
   // 這樣名牌、箭頭與前後遮擋的順序與 2D 時完全相同
@@ -1071,7 +1062,7 @@ function drawFrame(now) {
     drawBehindProps(v, pos, height, now, (c) => drawCharacter(c, a, pos, entry?.img,
       { time, maxSpeed: MAX_SPEED, height, voxel: voxels?.tile(a.id) }));
     // 名牌、表情、離線標記不挖：站在冰箱後面的人，名字還是要看得到
-    drawPlate(a.id, pos, name, fontSize, plateTarget.get(a.id));
+    drawPlate(pos, name, fontSize);
     if (a.emote && !emoteIsPosed(entry?.img, a.emote)) drawEmote(ctx, pos, EMOTE_GLYPH[a.emote], { height });
     if (a.offline) drawOffline(ctx, pos, { height });
     const key = decodeKeys.get(a.id);
@@ -1091,22 +1082,19 @@ function drawFrame(now) {
 }
 
 /**
- * 畫一個名牌：位置是避讓排版的結果（shared/nameplateLayout.js），平滑地滑到位。
+ * 畫一個名牌：**固定在角色腳底下**，跟角色的間距永遠一樣（2026-12-07）。
+ *
+ * 原本有避讓排版（shared/nameplateLayout.js）：跟別人的名牌重疊時往下、往旁邊錯開，
+ * 再畫一條細線連回腳底。現場的問題是角色經過道具被擋住、跟旁邊的人靠近時，名牌就被推走，
+ * 看起來名字跟角色分家（「工程師・小葵」掉到別人腳邊）。使用者決定固定間距。
+ * 代價：人擠成一團時名牌會疊在一起，前排的蓋住後排的 —— 跟角色本身被擋住一樣。
+ * 大合照（photoRender.js）仍用避讓排版：靜態的一張圖，疊在一起就永遠讀不出來。
  *
  * 跟著自己的角色畫，不是全部角色畫完才統一畫在最上層（2026-10-17 改）：名牌是角色的一部分，
- * 有人從前面經過時，後面那人的名字被擋住才自然。代價是人擠成一團時，站在後排的
- * 名字可能暫時被前排的人蓋住；避讓排版仍會把名牌往下、往旁邊錯開，盡量露出來。
+ * 有人從前面經過時，後面那人的名字被擋住才自然。
  */
-function drawPlate(id, pos, name, fontSize, target) {
-  let cur = plateOffset.get(id);
-  if (!cur) {
-    // 第一次出現直接放到位，不要從原位滑過去
-    cur = { dx: target.dx, dy: target.dy };
-    plateOffset.set(id, cur);
-  }
-  cur.dx += (target.dx - cur.dx) * 0.2;
-  cur.dy += (target.dy - cur.dy) * 0.2;
-  drawNameplate(ctx, pos, name, { fontSize, offset: cur });
+function drawPlate(pos, name, fontSize) {
+  drawNameplate(ctx, pos, name, { fontSize });
 }
 
 /**
