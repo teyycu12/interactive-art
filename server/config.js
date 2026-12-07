@@ -393,7 +393,7 @@ export const IDLE_MOTION = process.env.PIXELAIR_IDLE_MOTION || 'wander';
 
 /**
  * 執行中的閒置行為（2026-12-03）。IDLE_MOTION 是開機時的預設值，主持人可以在主辦端
- * 「大螢幕 → 閒置漫遊」隨時切換 wander ↔ still（index.js 的 setIdleMotion，存進快照）。
+ * 「大螢幕 → 角色自己走動」隨時切換 wander ↔ still（index.js 的 setIdleMotion；不存快照，每次開機回到預設）。
  *
  * arbiter.js 與 boids.js 每一拍讀 `idleMotion.mode`，**不要**再讀 IDLE_MOTION 常數 ——
  * 那樣切換按了也不會生效。中途切換不需要額外處理：

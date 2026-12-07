@@ -765,46 +765,31 @@ $('#btn-remote-qr').addEventListener('click', () => {
 });
 
 let screenDebug = false;
-let screenSound = true;
 let screenRanks = true;
 let screenJoinQr = false;
 let screenHoopsBoard = true;
 let screenWander = true;
-let screenLinks = false;
 
 function renderScreenSettings(settings, joinQr = null) {
   if (!settings) return;
   screenJoinQr = settings.joinQr === true;
   const join = $('#btn-join-qr');
-  join.setAttribute('aria-pressed', String(screenJoinQr));
-  join.textContent = screenJoinQr ? '進場 QR：顯示中' : '進場 QR：隱藏';
+  join.setAttribute('aria-checked', String(screenJoinQr));
   const shown = screenJoinQr && typeof joinQr?.qr === 'string';
   $('#join-qr-host').hidden = !shown;
   if (shown) {
     $('#join-qr-host-img').src = joinQr.qr;
     $('#join-qr-host-url').textContent = joinQr.url;   // 伺服器產生的網址，一律 textContent
   }
-  screenSound = settings.sound !== false;
-  const sound = $('#btn-screen-sound');
-  sound.setAttribute('aria-pressed', String(screenSound));
-  sound.textContent = screenSound ? '🔊' : '🔇';
-  sound.setAttribute('aria-label', screenSound ? '大螢幕音效：開' : '大螢幕音效：關');
   screenWander = settings.wander !== false;
   const wander = $('#btn-wander');
-  wander.setAttribute('aria-pressed', String(screenWander));
-  wander.textContent = screenWander ? '閒置漫遊：開' : '閒置漫遊：關';
-  screenLinks = settings.links === true;
-  const links = $('#btn-links');
-  links.setAttribute('aria-pressed', String(screenLinks));
-  links.textContent = screenLinks ? '配對連線：開' : '配對連線：關';
+  wander.setAttribute('aria-checked', String(screenWander));
   screenHoopsBoard = settings.hoopsBoard !== false;
   const board = $('#btn-hoops-board');
-  board.setAttribute('aria-pressed', String(screenHoopsBoard));
-  board.textContent = screenHoopsBoard ? '籃球記分牌：顯示' : '籃球記分牌：隱藏';
+  board.setAttribute('aria-checked', String(screenHoopsBoard));
   screenRanks = settings.ranks !== false;
   const ranks = $('#btn-screen-ranks');
-  ranks.setAttribute('aria-pressed', String(screenRanks));
-  ranks.textContent = screenRanks ? '排行榜：顯示' : '排行榜：隱藏';
+  ranks.setAttribute('aria-checked', String(screenRanks));
   screenDebug = settings.debug === true;
   const btn = $('#btn-screen-debug');
   btn.setAttribute('aria-pressed', String(screenDebug));
@@ -823,10 +808,8 @@ function screenStatus(text) {
 $('#btn-screen-ranks').addEventListener('click', () => sendScreen('ranks', !screenRanks));
 $('#btn-hoops-board').addEventListener('click', () => sendScreen('hoopsBoard', !screenHoopsBoard));
 $('#btn-wander').addEventListener('click', () => sendScreen('wander', !screenWander));
-$('#btn-links').addEventListener('click', () => sendScreen('links', !screenLinks));
 $('#btn-join-qr').addEventListener('click', () => sendScreen('joinqr', !screenJoinQr));
 $('#btn-screen-debug').addEventListener('click', () => sendScreen('debug', !screenDebug));
-$('#btn-screen-sound').addEventListener('click', () => sendScreen('sound', !screenSound));
 
 // 話題桌開關：狀態只由 HOST_STATE 決定，不樂觀切換（同上，兩台主辦端時才一致）
 let topicsOn = true;

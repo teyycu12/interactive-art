@@ -249,16 +249,18 @@ let eventInfo = null;
  * 光線與重置視角已拿掉（光線現場用不到；重置視角只對已停用的 3D 客廳有意義），
  * 剩下的除錯視圖不落地：那是臨時檢查用的，重開後不該還開著。
  * 「清除效果」也拿掉了（2026-10-17）：大螢幕上的物件不再能點，走近時的小動畫幾秒後自己消失。
- * ranks：右下角的積分排行要不要顯示（主持人不想讓全場比分數時可以關）。
- * links：配對過的人之間的常駐連線（2026-12-03 預設關：人一多整個畫面都是線，蓋住角色）。
- *   配對當下那一道光束不受影響 —— 那是「剛配對成功」的回饋，一兩秒就消失。
+ * ranks：右下角的積分排行要不要顯示（主持人不想讓全場比分數時可以關）。不落地，系統啟動一律顯示。
+ * sound：大螢幕音效固定開（主辦端的音效鈕 2026-12-07 拿掉了）。
+ * 配對過的人之間的常駐連線整個拿掉（2026-12-07）：人一多整個畫面都是線。
+ *   配對當下那一道光束還在 —— 那是「剛配對成功」的回饋，一兩秒就消失。
  * wander：閒置的角色要不要在場上漫遊。這一項不是畫面設定，是伺服器的移動規則（config.js 的
  *   idleMotion），只是開關放在同一排；值以 idleMotion.mode 為準，這裡只是給主辦端顯示用。
- * links 與 wander 落地進快照：主持人特地關掉的，伺服器重開不該又冒出來。
+ * 三個開關（進場 QR、角色自己走動、排行榜）啟動時一律打開（2026-12-07 使用者決定）：
+ *   不再從快照還原 wander，主持人上一場關掉的，下一次開機不會還關著、看起來像壞掉。
+ *   進場 QR 開機就亮：場上沒有人時它在大螢幕正中間，主持人不用先找按鈕才能讓大家進場。
  */
 const screenSettings = {
-  debug: false, sound: true, ranks: true, joinQr: false, hoopsBoard: true,
-  links: snapshot?.screen?.links === true,
+  debug: false, sound: true, ranks: true, joinQr: true, hoopsBoard: true,
   wander: true,
 };
 
@@ -267,11 +269,7 @@ function setIdleMotion(mode) {
   idleMotion.mode = mode;
   screenSettings.wander = mode !== 'still';
 }
-if (snapshot?.screen?.idleMotion === 'wander' || snapshot?.screen?.idleMotion === 'still') {
-  setIdleMotion(snapshot.screen.idleMotion);
-} else {
-  setIdleMotion(idleMotion.mode);
-}
+setIdleMotion(idleMotion.mode);   // 預設來自 config.js 的 IDLE_MOTION（未設環境變數即 wander）
 
 /**
  * 大螢幕的進場 QR（server/joinQr.js）。主辦端打開時才產生：網址要用主持人當下連進來的那個
@@ -281,10 +279,16 @@ if (snapshot?.screen?.idleMotion === 'wander' || snapshot?.screen?.idleMotion ==
 let joinQr = null;
 
 /** SCREEN_SETTINGS 的內容。進場 QR 開著時一起帶網址與圖 —— 大螢幕要顯示、主辦端也要能看到同一張 */
-const screenSettingsPayload = () => ({
-  settings: screenSettings,
-  joinQr: screenSettings.joinQr ? joinQr : null,
-});
+const screenSettingsPayload = () => {
+  // 開機就打開的進場 QR 還沒有主持人的連線網址可用：先用區網位址產生，主持人切一次開關就換成他連進來的網址
+  if (screenSettings.joinQr && !joinQr) {
+    const url = joinUrlOf(publicOrigin({
+      scheme: SCHEME, port: PORT, lanAddrs: lanAddresses(), publicHost: process.env.PUBLIC_HOST,
+    }));
+    joinQr = { url, qr: qrSvgDataUrl(url) };
+  }
+  return { settings: screenSettings, joinQr: screenSettings.joinQr ? joinQr : null };
+};
 
 /**
  * 進場人格問卷的題目。主持人可在主辦端修改，落地進快照 ——
@@ -395,8 +399,6 @@ const snapshotData = () => ({
   personaQuiz: personaQuiz === DEFAULT_PERSONA_QUIZ ? null : personaQuiz,
   bingoFacts: bingoFactsCustom,
   awards: awards.export(),
-  // 大螢幕上主持人特地切過的：配對連線、閒置漫遊（見 screenSettings）
-  screen: { links: screenSettings.links, idleMotion: idleMotion.mode },
   // 只存主持人改過的配分：沒改過就存 null，之後調整預設值時，沒改過的活動才會跟著用新的
   scoring: scoringView().isDefault ? null : editableScoring(SCORING),
 });
@@ -2360,18 +2362,8 @@ function handleScreenCommand(ws, msg) {
       screenSettings.debug = msg.value === true;
       blast([...screens, ...hosts], EV.SCREEN_SETTINGS, screenSettingsPayload());
       break;
-    case 'sound':
-      // 音效開關。展場若有講者在台上說話，主辦方要能一鍵關掉
-      screenSettings.sound = msg.value === true;
-      blast([...screens, ...hosts], EV.SCREEN_SETTINGS, screenSettingsPayload());
-      break;
     case 'ranks':
       screenSettings.ranks = msg.value === true;
-      blast([...screens, ...hosts], EV.SCREEN_SETTINGS, screenSettingsPayload());
-      break;
-    case 'links':
-      screenSettings.links = msg.value === true;
-      markDirty();
       blast([...screens, ...hosts], EV.SCREEN_SETTINGS, screenSettingsPayload());
       break;
     case 'wander':

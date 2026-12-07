@@ -61,8 +61,6 @@ if (PREVIEW) { document.documentElement.classList.add('is-preview'); sfx.setEnab
 let ranksOn = true;
 /** 體育館籃框上方的記分牌（主辦端可以收起來） */
 let hoopsBoardOn = true;
-/** 配對過的人之間的常駐連線（主辦端「大螢幕 → 配對連線」）。配對當下的光束不受影響 */
-let linksOn = false;
 let ranksCount = 0;
 const syncRanks = () => { document.getElementById('ranks').hidden = !ranksOn || ranksCount === 0; };
 
@@ -74,8 +72,6 @@ function applySettings(settings) {
   ranksOn = settings.ranks !== false;
   syncRanks();
   hoopsBoardOn = settings.hoopsBoard !== false;
-  // 配對過的人之間的常駐連線：預設關（伺服器沒帶這個欄位＝舊版伺服器，也當作關）
-  linksOn = settings.links === true;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -198,14 +194,6 @@ const pulse = new Map();
 const arrivals = new Map();
 const ARRIVAL_MS = 6000;
 let rosterSeenOnce = false;
-/**
- * 社交圖譜的邊。
- *
- * 這是整件作品真正在累積的東西 —— 每一條線都對應現場實際發生過的一次
- * 交談（配對必須雙方確認）。角色會走動、會加分，但「誰跟誰認識」若不畫
- * 出來，那張集體共創的關係圖就只存在於伺服器的記憶體裡。
- */
-let links = [];
 /** 剛完成配對的連線特效，播完即丟 */
 const sparks = [];
 /** 揮手、碰杯的光束色（陶土橘）。與配對的青綠分開：一眼分得出「認識了」與「打了招呼」 */
@@ -341,10 +329,6 @@ function connect() {
         }
         break;
       }
-
-      case EV.STAGE_LINKS:
-        links = Array.isArray(msg.edges) ? msg.edges : [];
-        break;
 
       case EV.STAGE_TOPIC:
         if (typeof msg.spotId === 'string' && typeof msg.question === 'string') {
@@ -715,49 +699,6 @@ function drawBehindProps(v, pos, height, now, draw) {
   ctx.restore();
 }
 
-/** 新建立的邊會亮著這麼久，之後淡成常駐細線 */
-const LINK_FRESH_MS = 6000;
-
-/**
- * 畫出社交圖譜。
- *
- * 剛建立的邊亮而粗，隨時間淡成細線 —— 這讓「剛剛有兩個人認識了」在滿場
- * 連線中仍然看得出來，同時整場累積的關係網也一直留在畫面上。
- *
- * 只畫兩端都在場的邊：邊本身是既成事實（人離場也不刪），但畫一條連到
- * 空無一人處的線只會讓畫面變髒。
- */
-function drawLinks(now) {
-  if (!linksOn || links.length === 0) return;
-  const wallNow = Date.now();
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  for (const e of links) {
-    const va = view.get(e.a);
-    const vb = view.get(e.b);
-    if (!va || !vb) continue;
-
-    const pa = toScreen(va);
-    const pb = toScreen(vb);
-    if (!Number.isFinite(pa.x) || !Number.isFinite(pb.x)) continue;
-
-    // 0 = 剛建立，1 = 已成為背景的一部分
-    const age = Math.min(1, Math.max(0, (wallNow - (e.at ?? 0)) / LINK_FRESH_MS));
-    const fresh = 1 - age;
-    // 剛連上時脈動一下，讓現場注意到
-    const pulseAmt = fresh > 0 ? (0.5 + 0.5 * Math.sin(now / 140)) * fresh : 0;
-
-    ctx.strokeStyle = `rgba(42, 140, 128, ${0.16 + fresh * 0.5 + pulseAmt * 0.2})`;
-    ctx.lineWidth = (1.2 + fresh * 2.4 + pulseAmt * 1.2) * scale;
-    ctx.beginPath();
-    ctx.moveTo(pa.x, pa.y);
-    ctx.lineTo(pb.x, pb.y);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
 /**
  * 配對瞬間的連線特效：一道沿著兩人之間快速掃過的亮線。
  *
@@ -970,8 +911,6 @@ function drawFrame(now) {
     v.y += (a.y - v.y) * 0.35;
   }
 
-  // 連線畫在角色底下：關係是背景脈絡，不該蓋住人臉
-  drawLinks(now);
   drawSparks(now);
 
   // 依 Y 軸排序，讓視覺上較近（偏下）的角色蓋住較遠的（§6 風險 2）

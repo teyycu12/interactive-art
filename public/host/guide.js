@@ -65,7 +65,7 @@ export const GUIDES = [
     id: 'join', screen: 'console', title: '讓大家進場', desc: '進場 QR、投影大螢幕',
     steps: [
       { target: '.sp-open', title: '先把大螢幕投出去', body: '如果大螢幕還沒開，按「新分頁開啟」，把那個分頁拖到投影機上，按 F11 全螢幕。' },
-      { target: '#btn-join-qr', title: '打開進場 QR', body: '大螢幕會出現 QR Code。請大家用手機相機掃描，拍照或選「自訂角色」、取名字後就會出現在大螢幕上。' },
+      { target: '#btn-join-qr', title: '進場 QR', body: '「進場 QR」開機就是打開的，大螢幕會出現 QR Code。請大家用手機相機掃描，拍照或選「自訂角色」、取名字後就會出現在大螢幕上。' },
       { target: '#tab-btn-people', title: '看有幾個人進來了', body: '分頁上的數字就是現在場上的人數。手機要跟這台電腦連同一個 Wi-Fi 才進得來。' },
       { target: '#btn-join-qr', title: '人到齊了就收起來', body: '再按一次就會收起 QR。晚到的人進不來時，再打開就好。' },
     ],
@@ -86,9 +86,8 @@ export const GUIDES = [
     steps: [
       { tab: 'people', target: panelOf('#people'), title: '有人搗亂：移除', body: '名單每一列最右邊有「移除」，按了那個人會被請出場。有人檢舉私訊時，上方會多一格「被檢舉的訊息」。' },
       { tab: 'people', target: '#npc-panel', title: '人太少、場面太冷', body: '打開 NPC，系統會放幾個電腦角色在場上走動熱場。它們不佔名額、不參加計分。' },
-      { target: '#btn-screen-ranks', title: '不想讓大家比分數', body: '把大螢幕右下角的排行榜隱藏起來。分數照樣在算。' },
-      { target: '.sp-toggles', title: '角色亂跑、畫面太亂', body: '「閒置漫遊」關掉，沒人操控的角色就停在原地；「配對連線」是配對過的人之間的線，人多時建議關著。' },
-      { target: '#btn-screen-sound', title: '台上有人在講話', body: '一鍵關掉大螢幕的音效。' },
+      { target: '#btn-screen-ranks', title: '不想讓大家比分數', body: '把「排行榜」的開關關掉，大螢幕右下角的排行就會收起來。分數照樣在算。' },
+      { target: '#btn-wander', title: '角色亂跑、畫面太亂', body: '把「角色自己走動」關掉，沒人操控的角色就停在原地。' },
       { target: '#btn-events', title: '要休息：到活動列表按「暫停」', body: '暫停期間手機進不來、大螢幕顯示「活動暫停中」，按「重新開始」恢復，資料都在。' },
     ],
   },

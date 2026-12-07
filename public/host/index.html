@@ -53,7 +53,7 @@
       <h3 id="howto-title">使用方式</h3>
       <ol class="howto-steps">
         <li><b>準備</b><span>按「＋ 創建活動」，進控制台排好節目單和題目。</span></li>
-        <li><b>開始</b><span>按「切換到這場」，再按右側欄的「進場 QR」，大螢幕就會出現讓大家用手機掃描的 QR Code。</span></li>
+        <li><b>開始</b><span>按「切換到這場」，大螢幕就會出現讓大家用手機掃描的進場 QR Code（右側欄「進場 QR」開關可以收起來）。</span></li>
         <li><b>休息</b><span>按「暫停」手機暫時進不來；按「重新開始」恢復，資料都在。</span></li>
       </ol>
       <p class="howto-warn">活動中不要切換場次，場上的人會被請出去。刪除活動後無法復原。</p>
@@ -651,31 +651,28 @@
       </div>
       <!-- 大螢幕的操作全部放在這裡（原本在「場景與合照」分頁）：側欄每一頁都看得到。
            場景在「活動設定」選定；除錯視圖會把技術資訊投到全場，放在「系統」分頁免得誤按。 -->
-      <div class="sp-controls">
-        <button class="btn-ghost" id="btn-screen-shot" title="把大螢幕當下的場景與角色存成 PNG">儲存畫面</button>
-        <button class="btn-ghost" id="btn-screen-ranks" aria-pressed="true"
-                title="大螢幕右下角的積分排行。不想讓全場比分數時可以隱藏">排行榜：顯示</button>
-        <button class="btn-ghost sp-sound" id="btn-screen-sound" aria-pressed="true" aria-label="大螢幕音效：開"
-                title="大螢幕音效。投影的電腦要先點一下大螢幕畫面才會出聲">🔊</button>
+      <!-- 版面（2026-12-07）：上面一個「設定清單」放所有開關，下面是收尾的動作。
+           開關一律左邊名稱、右邊滑桿；狀態只看 aria-checked，由 host.js 依 SCREEN_SETTINGS 設定 -->
+      <h3 class="sp-sub">開關</h3>
+      <div class="sw-list">
+        <!-- 進場 QR（REVIEW E1）：大螢幕上的「掃描加入」。場上沒有人時在正中間放大，有人進場後縮到左下角。
+             網址跟著主持人這台連進來的網址走（經 ngrok 就是 ngrok 網域），打開的當下產生 -->
+        <button class="sw" id="btn-join-qr" role="switch" aria-checked="true"
+                title="在大螢幕顯示讓手機掃描進場的 QR Code"><span>進場 QR</span><span class="sw-track" aria-hidden="true"></span></button>
+        <div class="join-qr-host" id="join-qr-host" hidden>
+          <img id="join-qr-host-img" alt="進場 QR Code">
+          <p class="hint tiny" id="join-qr-host-url"></p>
+        </div>
+        <button class="sw" id="btn-wander" role="switch" aria-checked="true"
+                title="沒人操控的角色要不要自己在場上走動。關掉的話，放開搖桿角色就停在原地"><span>角色自己走動</span><span class="sw-track" aria-hidden="true"></span></button>
+        <button class="sw" id="btn-screen-ranks" role="switch" aria-checked="true"
+                title="大螢幕右下角的積分排行，系統啟動時預設顯示。不想讓全場比分數時可以關掉"><span>排行榜</span><span class="sw-track" aria-hidden="true"></span></button>
+        <!-- 體育館籃框上方的記分牌：只有有投籃的場景才出現 -->
+        <button class="sw" id="btn-hoops-board" role="switch" aria-checked="true" hidden
+                title="體育館籃框上方的進球、助攻記分牌。想讓大家專心在任務上時可以先收起來"><span>籃球記分牌</span><span class="sw-track" aria-hidden="true"></span></button>
       </div>
-      <!-- 進場 QR（REVIEW E1）：大螢幕上的「掃描加入」。場上沒有人時在正中間放大，有人進場後縮到左下角。
-           網址跟著主持人這台連進來的網址走（經 ngrok 就是 ngrok 網域），打開的當下產生 -->
-      <button class="btn-ghost sp-join" id="btn-join-qr" aria-pressed="false"
-              title="在大螢幕顯示讓手機掃描進場的 QR Code">進場 QR：隱藏</button>
-      <div class="join-qr-host" id="join-qr-host" hidden>
-        <img id="join-qr-host-img" alt="進場 QR Code">
-        <p class="hint tiny" id="join-qr-host-url"></p>
-      </div>
-      <!-- 閒置漫遊與配對連線（2026-12-03）：兩顆並排，跟排行榜同一種開關 -->
-      <div class="sp-toggles">
-        <button class="btn-ghost" id="btn-wander" aria-pressed="true"
-                title="沒人操控的角色要不要自己在場上走動。關掉的話，放開搖桿角色就停在原地">閒置漫遊：開</button>
-        <button class="btn-ghost" id="btn-links" aria-pressed="false"
-                title="配對過的人之間畫一條常駐的線。人一多畫面會很亂，預設關；配對當下的光束不受影響">配對連線：關</button>
-      </div>
-      <!-- 體育館籃框上方的記分牌：只有有投籃的場景才出現 -->
-      <button class="btn-ghost sp-join" id="btn-hoops-board" aria-pressed="true" hidden
-              title="體育館籃框上方的進球、助攻記分牌。想讓大家專心在任務上時可以先收起來">籃球記分牌：顯示</button>
+
+      <h3 class="sp-sub">收尾</h3>
       <!-- 頒獎台（server/awards.js）：活動最後按一次開始、再按一次結束。
            名次取場上還在的人（跟排行榜同一份），結束後前三名頭上戴金、銀、銅皇冠 -->
       <div class="sp-awards">
@@ -684,16 +681,20 @@
       </div>
       <p class="hint tiny" id="awards-status" role="status" aria-live="polite" hidden></p>
       <p class="err" id="awards-err" hidden role="alert" aria-live="assertive"></p>
-      <!-- 大合照：原本在「場景與合照」分頁。所有角色轉向鏡頭，就定位後自動拍。
+      <!-- 大合照：所有角色轉向鏡頭，就定位後自動拍。
            站位兩種：原地（記錄大家自己走出來的樣子）或依互動排位（server/photoLayout.js） -->
-      <label class="sp-arrange">
-        <span>合照站位</span>
-        <select id="photo-arrange">
-          <option value="stay">原地拍：大家站在哪就拍在哪</option>
-          <option value="affinity">依互動排位：互動最多的人在中間，熟的人圍著往外站</option>
-        </select>
-      </label>
-      <button class="btn-primary sp-photo" id="btn-photo" title="合成一張所有人的合照（含已離開的人），拍完自動下載">拍大合照</button>
+      <div class="sp-photo-row">
+        <label class="sp-arrange">
+          <span class="visually-hidden">合照站位</span>
+          <select id="photo-arrange" title="合照站位">
+            <option value="stay">原地拍</option>
+            <option value="affinity">依互動排位</option>
+          </select>
+        </label>
+        <button class="btn-primary sp-photo" id="btn-photo" title="合成一張所有人的合照（含已離開的人），拍完自動下載">📸 拍大合照</button>
+      </div>
+      <p class="hint tiny sp-arrange-hint" id="photo-arrange-hint">原地拍：大家站在哪就拍在哪。依互動排位：互動最多的人在中間，熟的人圍著往外站。</p>
+      <button class="btn-link sp-shot" id="btn-screen-shot" title="把大螢幕當下的場景與角色存成 PNG">把目前的大螢幕截圖存到電腦</button>
       <p class="hint tiny" id="photo-status" hidden></p>
       <div id="photo-result" hidden>
         <img id="photo-img" alt="大合照">
