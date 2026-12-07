@@ -274,10 +274,16 @@ describe('NPC 走法', () => {
   test('不會把站著的真人推走', { skip: IDLE_MOTION !== 'still' }, () => {
     const { stage, npcs } = setup({ count: 4 });
     const people = [];
-    for (let i = 0; i < 8; i++) {
-      const h = stage.addAgent({ name: `p${i}`, avatar: {} });
-      people.push([h, h.x, h.y]);
-    }
+    // 真人的出生點用 Math.random 抽（state.js）；不固定的話，偶爾八個人擠在一起互相推開，
+    // 位移超過門檻，測試就隨機失敗（CI 上實際發生過）。出生那一段換成固定亂數
+    const realRandom = Math.random;
+    Math.random = seeded(11);
+    try {
+      for (let i = 0; i < 8; i++) {
+        const h = stage.addAgent({ name: `p${i}`, avatar: {} });
+        people.push([h, h.x, h.y]);
+      }
+    } finally { Math.random = realRandom; }
     run(stage, npcs, 120);
     for (const [h, x, y] of people) {
       assert.ok(Math.hypot(h.x - x, h.y - y) < 40, `${h.name} 被推走 ${Math.hypot(h.x - x, h.y - y).toFixed(0)}`);
