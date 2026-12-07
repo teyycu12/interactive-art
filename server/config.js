@@ -116,10 +116,15 @@ export const MANUAL_SMOOTH_TAU = 0.15;
 export const BOIDS = {
   neighborRadius: 260,                        // 對齊與凝聚的感知半徑
   separationRadius: 95,                       // 剛體避障半徑（§6 風險 2：遮擋緩解）
-  separationWeight: 2.2,                      // 分離權重最高，優先確保不重疊
-  alignmentWeight: 0.9,
-  cohesionWeight: 0.75,
-  wanderWeight: 0.55,                         // 無鄰居時仍保持漫遊，避免群體靜止
+  // 2026-12-07 依使用者在展示網站 Boids 試玩（showcase/）調出來的手感：原本 2.2 / 0.9 / 0.75 / 0.55。
+  // 凝聚、對齊壓低、漫遊加大 → 閒置的角色各走各的、散開在場上，不會黏成一團魚群；
+  // 分離加大 → 彼此保持距離，大螢幕上不疊在一起。
+  // ⚠ 代價（使用者確認過）：下面 affinityBonus 的「熟人靠攏」是乘在凝聚上的，凝聚 0.1 時幾乎看不出來。
+  //   要熟人靠攏回來，調高凝聚或 affinityBonus（test/wander-mode.test.mjs 用固定參考值驗這段程式）。
+  separationWeight: 4.5,                      // 分離權重最高，優先確保不重疊
+  alignmentWeight: 0.4,
+  cohesionWeight: 0.1,
+  wanderWeight: 1.5,                          // 無鄰居時仍保持漫遊，避免群體靜止
   wanderJitter: 2.4,                          // 漫遊角度的隨機遊走速率（弧度/秒）
   obstacleMargin: 55,                         // 距道具碰撞半徑此距離內開始閃避
 

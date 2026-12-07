@@ -110,16 +110,20 @@ describe("湧現漫遊態（IDLE_MOTION='wander'）", { skip: IDLE_MOTION !== 'w
 
       if (withAffinity) for (const y of groupY) graph.connect(me.id, y.id);
 
-      // 關掉漫遊擾動，讓結果只反映凝聚力的差異
-      const saved = BOIDS.wanderWeight;
-      BOIDS.wanderWeight = 0;
+      // 關掉漫遊擾動，讓結果只反映凝聚力的差異。
+      // 三力也用固定的參考值，不跟著 config.js 調手感：2026-12-07 現場改成分離 4.5、對齊 0.4、
+      // 凝聚 0.1（使用者要閒置的人各走各的，也不要熟人靠攏），凝聚那麼弱時這個偏置本來就看不出來。
+      // 這裡驗的是「偏置這段程式有作用」—— 之後有人把凝聚調回來，熟人靠攏就會照常出現。
+      const REFERENCE = { wanderWeight: 0, separationWeight: 2.2, alignmentWeight: 0.9, cohesionWeight: 0.75 };
+      const saved = Object.fromEntries(Object.keys(REFERENCE).map((k) => [k, BOIDS[k]]));
+      Object.assign(BOIDS, REFERENCE);
       try {
         run([...groupX, ...groupY, me], {
           steps: 200,
           graph: withAffinity ? graph : null,
         });
       } finally {
-        BOIDS.wanderWeight = saved;
+        Object.assign(BOIDS, saved);
       }
 
       const centroid = (g) => ({

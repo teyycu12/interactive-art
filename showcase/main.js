@@ -148,7 +148,7 @@
       this.c = canvas;
       this.g = canvas.getContext('2d');
       this.o = o;
-      this.params = { sep: 2.2, ali: 0.9, coh: 0.75, wan: 0.55 };
+      this.params = { sep: 4.5, ali: 0.4, coh: 0.1, wan: 1.5 };   // 與 server/config.js 的 BOIDS 相同
       this.agents = [];
       this.pairs = new Set();
       this.running = false;
@@ -510,7 +510,7 @@
       toast('配對成功！你們之間的凝聚權重 ×2.5');
     }
     $('#pairBtn').addEventListener('click', pair);
-    const DEFAULTS = { sep: 2.2, ali: 0.9, coh: 0.75, wan: 0.55 };
+    const DEFAULTS = { sep: 4.5, ali: 0.4, coh: 0.1, wan: 1.5 };
     $('#resetBtn').addEventListener('click', () => {
       demo.reset();
       Object.assign(demo.params, DEFAULTS);
