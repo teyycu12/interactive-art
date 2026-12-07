@@ -53,7 +53,7 @@ export const GUIDES = [
     steps: [
       { target: '.tabs', title: '四個分頁', body: '「節目單」是活動進行中主要看的頁面；「活動選單」設定各種玩法；「參與者」看名單和處理狀況；「系統」平常用不到。' },
       { tab: 'plan', target: '.runsheet', title: '節目單：現場只要按「下一項」', body: '活動前先把流程排好（可以從下面的範本開始），現場照順序一項一項按「下一項」就好。' },
-      { tab: 'plan', target: '.autohost-panel', title: '不想自己按？打開自動主持', body: '打開後，場上有 2 人以上系統就會自己輪流出任務、問答、文字雲。你手動出的活動優先。' },
+      { tab: 'plan', target: '.autohost-panel', title: '不想自己按？打開自動主持', body: '打開後，場上有 2 人以上系統就會自己輪流出任務、問答、文字雲，最後頒獎。進行中會顯示剩幾秒、幾個人完成；不想玩這一項就按「跳過這一項」。' },
       { tab: 'play', target: '.act-picker', title: '活動選單：四種玩法', body: '任務、文字雲、人物賓果、即時問答。點一下切換，每種玩法都可以直接開始，或「加入節目單」排到流程裡。' },
       { target: '#sp-frame', title: '大螢幕預覽', body: '投影幕上現在的樣子。背對投影幕的時候看這裡就知道大家在看什麼。' },
       { target: '#btn-join-qr', title: '讓大家進場', body: '按這顆，大螢幕會出現 QR Code，大家用手機掃描就能進場。人到齊了再按一次收起來。' },
@@ -87,6 +87,7 @@ export const GUIDES = [
       { tab: 'people', target: panelOf('#people'), title: '有人搗亂：移除', body: '名單每一列最右邊有「移除」，按了那個人會被請出場。有人檢舉私訊時，上方會多一格「被檢舉的訊息」。' },
       { tab: 'people', target: '#npc-panel', title: '人太少、場面太冷', body: '打開 NPC，系統會放幾個電腦角色在場上走動熱場。它們不佔名額、不參加計分。' },
       { target: '#btn-screen-ranks', title: '不想讓大家比分數', body: '把大螢幕右下角的排行榜隱藏起來。分數照樣在算。' },
+      { target: '.sp-toggles', title: '角色亂跑、畫面太亂', body: '「閒置漫遊」關掉，沒人操控的角色就停在原地；「配對連線」是配對過的人之間的線，人多時建議關著。' },
       { target: '#btn-screen-sound', title: '台上有人在講話', body: '一鍵關掉大螢幕的音效。' },
       { target: '#btn-events', title: '要休息：到活動列表按「暫停」', body: '暫停期間手機進不來、大螢幕顯示「活動暫停中」，按「重新開始」恢復，資料都在。' },
     ],

@@ -404,6 +404,14 @@
           <button class="btn-ghost" id="btn-autohost" aria-pressed="false">自動主持：關</button>
         </div>
         <p class="hint" id="autohost-status">打開後，場上有 2 人以上就會自動輪流發任務、問答、文字雲。</p>
+        <!-- 進行中那一項的倒數與進度（2026-12-03）：剩 0:42・完成 3/5・第 2/3 題 -->
+        <div class="ah-progress" id="autohost-progress" hidden>
+          <span class="ah-time" id="autohost-time"></span>
+          <span class="ah-done" id="autohost-done"></span>
+          <span class="ah-round" id="autohost-round"></span>
+          <div class="ah-bar" aria-hidden="true"><i id="autohost-bar"></i></div>
+        </div>
+        <button class="btn-ghost" id="btn-autohost-skip" hidden>跳過這一項</button>
         <p class="hint" id="autohost-detail" hidden></p>
       </div>
 
@@ -657,6 +665,13 @@
       <div class="join-qr-host" id="join-qr-host" hidden>
         <img id="join-qr-host-img" alt="進場 QR Code">
         <p class="hint tiny" id="join-qr-host-url"></p>
+      </div>
+      <!-- 閒置漫遊與配對連線（2026-12-03）：兩顆並排，跟排行榜同一種開關 -->
+      <div class="sp-toggles">
+        <button class="btn-ghost" id="btn-wander" aria-pressed="true"
+                title="沒人操控的角色要不要自己在場上走動。關掉的話，放開搖桿角色就停在原地">閒置漫遊：開</button>
+        <button class="btn-ghost" id="btn-links" aria-pressed="false"
+                title="配對過的人之間畫一條常駐的線。人一多畫面會很亂，預設關；配對當下的光束不受影響">配對連線：關</button>
       </div>
       <!-- 體育館籃框上方的記分牌：只有有投籃的場景才出現 -->
       <button class="btn-ghost sp-join" id="btn-hoops-board" aria-pressed="true" hidden

@@ -28,8 +28,13 @@
  * @property {boolean} wordcloud       有文字雲在收答案
  * @property {boolean} wordcloudResult 文字雲的結果還蓋在大螢幕上
  * @property {boolean} bingo           人物賓果進行中
+ * @property {boolean} [awards]        頒獎台蓋在大螢幕上
  * @property {string[]} missions       進行中任務的 id
  * @property {(id: string) => boolean} missionDone 這個任務場上每個人都做完了嗎
+ * @property {(id: string) => number} [missionDoneCount] 這個任務場上有幾個人做完了（主辦端看進度）
+ * @property {number|null} [quizEndsAt] 目前這題什麼時候停止作答（伺服器時間）
+ * @property {number} [quizAnswered]   目前這題作答人數
+ * @property {number} [wordcloudAnswered] 目前這題文字雲回答人數
  * @property {{id: string, label: string}[]} spots 目前場景的集合點
  */
 
@@ -99,7 +104,7 @@ export class AutoHost {
 
     if (s.paused) { this.phase = 'paused'; return; }
     // 主持人自己開的活動還在跑：等它結束
-    if (s.quiz || s.wordcloud || s.bingo || s.missions.length) { this.phase = 'manual'; return; }
+    if (s.quiz || s.wordcloud || s.bingo || s.awards || s.missions.length) { this.phase = 'manual'; return; }
     if (now < this.restUntil) { this.phase = 'rest'; return; }
     if (s.present < this.settings.minPeople) { this.phase = 'waiting'; return; }
 
@@ -151,6 +156,16 @@ export class AutoHost {
       if (!s.wordcloudResult) return true;
       if (now - closedAt >= step.resultMs) {
         this.run({ type: EV.HOST_DISMISS_WORDCLOUD });
+        return true;
+      }
+      return false;
+    }
+
+    if (step.kind === 'awards') {
+      // 主持人自己按了「結束頒獎」或「拿掉皇冠」：當作結束
+      if (!s.awards) return true;
+      if (elapsed >= step.showMs) {
+        this.run({ type: EV.HOST_AWARDS, action: 'finish' });
         return true;
       }
       return false;
@@ -246,6 +261,11 @@ export class AutoHost {
       }];
     }
 
+    if (step.kind === 'awards') {
+      // 沒有人得分時伺服器會拒絕（「場上還沒有人得分」），這一項就跳過
+      return [{ label: '頒獎：目前的前三名', msg: { type: EV.HOST_AWARDS, action: 'start' }, commit: () => {} }];
+    }
+
     if (step.kind !== 'mission') return [];
     // missionType 是陣列 = 輪替：每一輪換下一種；這輪那種做不完（例如場上的人全是同一種動物），就試下一種
     const types = Array.isArray(step.missionType) ? step.missionType : [step.missionType];
@@ -283,13 +303,79 @@ export class AutoHost {
   nextLabel(step) {
     if (step.kind === 'quiz') return '問答';
     if (step.kind === 'wordcloud') return '文字雲';
+    if (step.kind === 'awards') return '頒獎';
     const types = Array.isArray(step.missionType) ? step.missionType : [step.missionType];
     return labelOf(step, types[(this.rotation.get(this.pointer) ?? 0) % types.length]);
+  }
+
+  /**
+   * 主持人按「跳過」（2026-12-03）。
+   * - 有一項在跑：提前收掉它（任務結算、問答收題且不再出下一題、文字雲收題並收起結果、頒獎直接戴皇冠），
+   *   照常休息 restMs 再接下一項
+   * - 沒有在跑（休息中、等人中）：跳過下一項，指標往後移一格
+   * @returns {string|null} 跳過了什麼（給主辦端與 log 看）；自動主持沒開回 null
+   */
+  skip(now = Date.now()) {
+    if (!this.enabled) return null;
+    const cur = this.current;
+    if (cur) {
+      const { step } = cur;
+      if (step.kind === 'mission' && cur.missionId) this.run({ type: EV.HOST_CLOSE_MISSION, missionId: cur.missionId });
+      else if (step.kind === 'quiz') this.run({ type: EV.HOST_END_QUIZ });
+      else if (step.kind === 'wordcloud') {
+        this.run({ type: EV.HOST_CLOSE_WORDCLOUD });
+        this.run({ type: EV.HOST_DISMISS_WORDCLOUD });
+      } else if (step.kind === 'awards') this.run({ type: EV.HOST_AWARDS, action: 'finish' });
+      const label = cur.label;
+      this.log(`主持人跳過：${label}`);
+      this.finish(now);
+      return label;
+    }
+    const n = this.playlist.length;
+    if (!n) return null;
+    const label = this.nextLabel(this.playlist[this.pointer]);
+    this.pointer = (this.pointer + 1) % n;
+    this.log(`主持人跳過下一項：${label}`);
+    return label;
+  }
+
+  /**
+   * 目前這一項的倒數與進度（主辦端的「剩 0:42・完成 3/5」）。
+   * endsAt 是伺服器時間；主辦端拿 remainingMs 從收到的那一刻自己數，不用對時。
+   * @returns {{endsAt: number|null, remainingMs: number|null, done: number|null, total: number,
+   *            doneLabel: string|null, round: string|null}}
+   */
+  progress(s, now = Date.now()) {
+    const cur = this.current;
+    const out = { endsAt: null, remainingMs: null, done: null, total: s.present, doneLabel: null, round: null };
+    if (!cur) return out;
+    const { step, startedAt } = cur;
+    if (step.kind === 'mission') {
+      out.endsAt = startedAt + step.limitMs;
+      if (cur.missionId && s.missionDoneCount) { out.done = s.missionDoneCount(cur.missionId); out.doneLabel = '完成'; }
+    } else if (step.kind === 'quiz') {
+      out.round = `第 ${cur.asked ?? 1}/${step.count ?? 1} 題`;
+      if (s.quizRevealed && step.revealMs) out.endsAt = (cur.revealedAt ?? now) + step.revealMs;
+      else if (s.quiz && s.quizEndsAt) out.endsAt = s.quizEndsAt;
+      if (s.quiz) { out.done = s.quizAnswered ?? 0; out.doneLabel = '作答'; }
+    } else if (step.kind === 'wordcloud') {
+      out.endsAt = s.wordcloud ? startedAt + step.answerMs : (cur.closedAt ?? now) + step.resultMs;
+      out.done = s.wordcloudAnswered ?? null;
+      out.doneLabel = out.done === null ? null : '回答';
+    } else if (step.kind === 'awards') {
+      out.endsAt = startedAt + step.showMs;
+    }
+    if (out.endsAt !== null) out.remainingMs = Math.max(0, out.endsAt - now);
+    return out;
   }
 
   /** 主辦端面板看的狀態 */
   view(now = Date.now()) {
     const nextStep = this.playlist[this.pointer];
+    let progress = null;
+    if (this.current) {
+      try { progress = this.progress(this.status(), now); } catch { progress = null; }
+    }
     return {
       enabled: this.enabled,
       phase: this.phase,
@@ -297,6 +383,7 @@ export class AutoHost {
       current: this.current?.label ?? null,
       next: nextStep ? this.nextLabel(nextStep) : null,
       restMs: this.phase === 'rest' ? Math.max(0, this.restUntil - now) : 0,
+      progress,
       lastReason: this.lastReason,
       quizCount: this.quizPool.length,
       wordcloudCount: this.wordcloudPool.length,

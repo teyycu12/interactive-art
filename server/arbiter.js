@@ -20,7 +20,7 @@
 import {
   IDLE_THRESHOLD_MS, ALPHA_RAMP_UP_MS, ALPHA_DECAY_MS,
   DISCONNECT_GRACE_MS, MAX_SPEED, WALK_THRESHOLD,
-  ARRIVE, HEADING_TURN_RATE, IDLE_MOTION, FACING_FLIP_SPEED, FACING_DWELL_MS,
+  ARRIVE, HEADING_TURN_RATE, idleMotion, FACING_FLIP_SPEED, FACING_DWELL_MS,
   MANUAL_SMOOTH_TAU, VIEW_SIDE_RATIO, VIEW_RETURN_FRONT_MS, INPUT_STALE_MS,
 } from './config.js';
 import { STAGE, AGENT_STATE, AGENT_MODE, AGENT_VIEW } from '../shared/protocol.js';
@@ -151,7 +151,7 @@ export function stepAgent(agent, agents, dt, now, affinity = null) {
   // 刻意乘以係數而非略過 integrateBoids() —— 影子速度仍要持續整合，
   // 否則現場把參數改回 'wander' 時，第一次交接會從一個過期的速度接手。
   const a = agent.alpha;
-  const still = IDLE_MOTION === 'still';
+  const still = idleMotion.mode === 'still';
 
   // 'still' 模式關掉的是「自主意圖」（漫遊、群聚），不是「碰撞處理」。
   //

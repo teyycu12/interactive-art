@@ -708,6 +708,9 @@ td.export { white-space: nowrap; }
 .sp-controls button[aria-pressed="false"] { color: var(--ink-faint); }
 .sp-join { width: 100%; min-height: 40px; margin-top: 6px; font-size: 13px; border-width: 2px; border-radius: 9px; }
 .sp-join[aria-pressed="false"] { color: var(--ink-faint); }
+.sp-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.sp-toggles button { min-height: 40px; padding: 6px 8px; font-size: 13px; border-width: 2px; border-radius: 9px; }
+.sp-toggles button[aria-pressed="false"] { color: var(--ink-faint); }
 .join-qr-host[hidden] { display: none; }
 .remote-qr[hidden] { display: none; }
 .remote-qr { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
@@ -945,6 +948,17 @@ td.export { white-space: nowrap; }
 .autohost-panel:has(#btn-autohost[aria-pressed="true"]) { border-color: var(--teal); }
 #btn-autohost { width: auto; }
 #btn-autohost[aria-pressed="true"] { border-color: var(--teal); color: var(--teal-ink); background: #EAF4F2; }
+/* 自動主持進行中那一項：剩幾秒、完成幾人、第幾題，加一條倒數進度條 */
+.ah-progress[hidden] { display: none; }
+.ah-progress { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: -6px 0 12px; }
+.ah-time { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
+.ah-done, .ah-round { font-size: 14px; font-weight: 700; color: var(--teal-ink); }
+.ah-done:empty, .ah-round:empty { display: none; }
+.ah-bar { flex-basis: 100%; height: 6px; border-radius: 3px; background: var(--sunk); overflow: hidden; }
+.ah-bar i { display: block; height: 100%; width: 0; background: var(--teal); transition: width .5s linear; }
+#btn-autohost-skip { width: auto; margin: 0 0 12px; padding: 8px 14px; font-size: 13px; }
+#btn-autohost-skip[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .ah-bar i { transition: none; } }
 
 /* ── 加入節目單的提示 ─────────────────────────────────── */
 .rs-toast {
