@@ -91,9 +91,12 @@ test('手機：會被擋住的人才延後畫名牌（站在冰箱後面的人�
   const { p } = painter();
   const behind = TABLE.y - TABLE.r - 5;
   p.drawUntil({}, behind);
-  assert.ok(p.covers(TABLE.x, behind), '桌子還沒畫，桌子後面的人名牌要延後');
+  // 回傳擋住他的道具的 y：名牌只延到那個道具畫完，不延到整幀最後 ——
+  // 延到最後的話，從他前面走過的人會被他的名牌蓋住（2026-12-07：角色從 NPC 前面走過，NPC 的名字蓋在身上）
+  const coverY = p.covers(TABLE.x, behind);
+  assert.ok(coverY !== null && coverY >= TABLE.y, `桌子還沒畫，桌子後面的人名牌要延後到桌子畫完（得到 ${coverY}）`);
   // 東側室外的空地：附近沒有任何物件
-  assert.ok(!p.covers(2500, 900));
+  assert.equal(p.covers(2500, 900), null);
   p.drawUntil({}, Infinity);
-  assert.ok(!p.covers(TABLE.x, behind), '物件都畫完了就不用再等');
+  assert.equal(p.covers(TABLE.x, behind), null, '物件都畫完了就不用再等');
 });

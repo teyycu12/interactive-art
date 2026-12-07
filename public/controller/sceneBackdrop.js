@@ -13,6 +13,8 @@
 
 import { ZONES, propsForTheme } from '/shared/scene.js';
 import { THEME_MAP } from '/shared/themes.js';
+// 桌號牌（「1號桌」）畫在 canvas 上，DOM 的翻譯層看不到：畫之前自己翻（英文模式才有作用）
+import { t } from './i18n.js';
 import {
   ROOM_W, ROOM_H, FLOOR_Y, CHARACTER_SCALE, spotBadge,
 } from '../screen/scenes/pixelKit.js';
@@ -131,24 +133,30 @@ export class ScenePainter {
       const elapsed = started === undefined ? -1 : (frame.now - started) / 1000;
       if (elapsed > EFFECT_S) this.effects.delete(p.id);
       Scene.paintProp(c, p, (Scene.ITEMS[p.id] ?? Scene.FALLBACK)[0], elapsed, frame.reduced);
-      if (this.spots[p.id]) spotBadge(c, ORIGIN_X + p.x, ORIGIN_Y + p.y + 46, this.spots[p.id]);
+      if (this.spots[p.id]) spotBadge(c, ORIGIN_X + p.x, ORIGIN_Y + p.y + 46, t(this.spots[p.id]));
     }
   }
 
   /**
    * 還沒畫的道具裡，有沒有擋得到站在 (x, y)（舞台座標）的人。
-   * 名牌與表情要留到道具畫完再畫：站在冰箱後面的人，名字還是要看得到。
+   *
+   * 回傳擋住他的道具裡**最前面那一個的 y**（沒有就回 null）。呼叫端把這個人的名牌延到
+   * 那個道具畫完就畫 —— 不是延到全部畫完：延到最後的話，站在他前面的人也會被他的名牌蓋住
+   * （2026-12-07 回報：角色從 NPC 前面走過，NPC 的名字蓋在角色身上）。
+   * @returns {number|null}
    */
   covers(x, y) {
     const { queue } = this;
-    if (!queue) return false;
+    if (!queue) return null;
+    let last = null;
     for (let i = this.next; i < queue.length; i++) {
       const p = queue[i];
       // 道具最高往上畫約 250（籃架），名牌在腳底下約 40：前後差超過 290 就蓋不到
-      if (p.y > y && Math.abs(p.x - x) < p.r * 1.65 + 90 && p.y - y < 290) return true;
+      if (p.y > y && Math.abs(p.x - x) < p.r * 1.65 + 90 && p.y - y < 290) last = Math.max(last ?? -Infinity, p.y);
     }
-    return false;
+    return last;
   }
+
 }
 
 export function scenePainter(themeId) {

@@ -1913,6 +1913,10 @@ function setStatus(text, cls = '') {
   const el = $('#status');
   el.textContent = text;
   el.className = `pill ${cls}`;
+  // 狀態膠囊收進工具選單了（2026-12-07）：頂欄的工具鈕用小圓點的顏色帶著它，斷線一眼看得到
+  const tools = $('#btn-tools');
+  tools.dataset.status = cls;
+  tools.setAttribute('aria-label', `工具選單（${text}）`);
 }
 
 /**
@@ -3400,10 +3404,30 @@ $('#btn-pair-decline').addEventListener('click', () => {
 // ─────────────────────────────────────────────────────────────
 let hasLeft = false;
 
+// ── 工具選單：連線狀態、語言、離開（頂欄右上角的工具鈕）──
+const toolsMenu = $('#tools-menu');
+function openTools() {
+  toolsMenu.hidden = false;
+  $('#btn-tools').setAttribute('aria-expanded', 'true');
+  pushOverlay(toolsMenu, { onEscape: closeTools, restoreTo: $('#btn-tools') });
+  toolsMenu.querySelector('button[aria-pressed="true"], button')?.focus();
+}
+function closeTools() {
+  if (toolsMenu.hidden) return;
+  toolsMenu.hidden = true;
+  $('#btn-tools').setAttribute('aria-expanded', 'false');
+  popOverlay(toolsMenu);
+}
+$('#btn-tools').addEventListener('click', () => (toolsMenu.hidden ? openTools() : closeTools()));
+// 點選單外面（透明的整片底）收起
+toolsMenu.addEventListener('click', (e) => { if (e.target === toolsMenu) closeTools(); });
+
 const confirmBox = $('#confirm-exit');
 const openConfirm = () => {
+  // 從工具選單按「離開現場」：先收起選單再問；取消之後焦點回到工具鈕（離開鍵收在選單裡看不到）
+  closeTools();
   confirmBox.hidden = false;
-  pushOverlay(confirmBox, { onEscape: closeConfirm, restoreTo: $('#btn-exit') });
+  pushOverlay(confirmBox, { onEscape: closeConfirm, restoreTo: $('#btn-tools') });
   // 預設焦點放在「取消」而非「確定離開」：這是破壞性操作，
   // 不該讓一個 Enter 就把人送出場。
   $('#btn-cancel-exit').focus();
@@ -3519,8 +3543,12 @@ function initRenderer() {
 function initJoystick() {
   if (joystick) return;
   const zone = $('#joystick-zone');
+  // 掛在裡面那層 .joy-pad，不是 zone 本身：nipplejs 0.10 在 zone 的上一層是 flex 時
+  // （直向手機的 #controller 就是），算底座位置會漏扣 zone 的位置，搖桿出現在手指下方
+  // 一整段（狀態列＋提示列那麼高）。桌機橫向的 #controller 是 grid，所以網頁試玩測不出來。
+  // .joy-pad 的上一層是 #joystick-zone（grid），nipplejs 就照正常的方式算（2026-12-07）
   joystick = nipplejs.create({
-    zone,
+    zone: $('#joy-pad'),
     mode: 'dynamic',
     color: '#3A2E27',
     size: 130,
@@ -4276,9 +4304,13 @@ for (const type of ['pointerup', 'touchend', 'mouseup']) {
     swallowNextClick();
     // 拿著球時點人就是傳球（像真的打球，不跳訊息框）；傳訊息仍可從聊天鍵進去
     const act = hoopsView?.hasBall ? passBall : openComposer;
+    // NPC 不收訊息（電腦控制的角色，沒有人會回）：點到只說明一句，擠在一起時不列進選單。
+    // 不做罐頭回覆：那會讓人以為對面是真人、走過去找一個不存在的人（2026-12-07 使用者決定）
+    const ids = act === openComposer ? tap.ids.filter((id) => !lookOf(id)?.npc) : tap.ids;
+    if (!ids.length) { showNpcNotice(tap.ids[0]); return; }
     // 好幾個人擠在一起：讓他自己選，不替他猜是哪一個
-    if (tap.ids.length > 1) openPicker(tap.ids, act);
-    else act(tap.ids[0]);
+    if (ids.length > 1) openPicker(ids, act);
+    else act(ids[0]);
   }, { capture: true, passive: true });
 }
 
@@ -4331,7 +4363,15 @@ let composeSending = false;
 
 const lookOf = (id) => rosterAgents.find((a) => a.id === id) ?? null;
 
+/** 點到 NPC：不開寫信面板，跳一行說明 */
+function showNpcNotice(id) {
+  const name = lookOf(id)?.name;
+  showToast(name ? `「${name}」是 NPC，不會回訊息喔。去找現場的真人聊聊吧！` : 'NPC 不會回訊息喔，去找現場的真人聊聊吧！');
+}
+
 function openComposer(id, { restoreTo } = {}) {
+  // 從別的入口（聊天紀錄、通知）進來也一樣：NPC 不開寫信面板
+  if (lookOf(id)?.npc) { showNpcNotice(id); return; }
   // 從聊天紀錄點進來的人可能已經不在名冊上（離場、走出畫面）：仍打開對話看紀錄，
   // 送出時伺服器會回「對方已經離開」
   const who = lookOf(id) ?? (chatLog.thread(id).length ? { name: chatLog.nameOf(id) || '對方', look: null } : null);
@@ -4425,6 +4465,7 @@ const MSG_ERROR_TEXT = {
   [MSG_ERRORS.SELF]: '那是你自己喔。',
   [MSG_ERRORS.RATE_LIMITED]: '傳太快了，等幾秒再送。',
   [MSG_ERRORS.BLOCKED]: '你封鎖了對方，要先解除封鎖才能傳訊息。',
+  [MSG_ERRORS.NPC]: 'NPC 不會回訊息喔，去找現場的真人聊聊吧！',
 };
 
 /**

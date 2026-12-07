@@ -21,9 +21,7 @@
 
 import {
   drawCharacter, drawNameplate, drawEmote, stepIndex, emoteIsPosed, gaitPhase,
-  measureNameplate, NAMEPLATE_DROP,
 } from '/shared/character.js';
-import { layoutNameplates } from '/shared/nameplateLayout.js';
 import { avatarImage } from '/shared/avatarSprite.js';
 import { drawCrownOn } from '/shared/crown.js';
 import {
@@ -64,8 +62,6 @@ export class AvatarRenderer {
   constructor(canvas, avatar) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    /** 名牌目前的位移，逐幀朝避讓結果內插（同大螢幕的 drawPlate） */
-    this.plateOffset = new Map();
     this.sprite = avatar ? avatarImage(avatar) : null;
     this.reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false };
 
@@ -241,7 +237,7 @@ export class AvatarRenderer {
       }
     }
     for (const id of this.neighbors.keys()) {
-      if (!seen.has(id)) { this.neighbors.delete(id); this.plateOffset.delete(id); }
+      if (!seen.has(id)) this.neighbors.delete(id);
     }
   }
 
@@ -561,9 +557,8 @@ export class AvatarRenderer {
     people.push({ self: true, y: cam.y });
     people.sort((a, b) => a.y - b.y);
 
-    // 名牌先排版（避讓要看到所有名牌），畫的時候跟著各自的角色一起畫：前面的人經過時，
-    // 後面那人的名字會被擋住，跟角色本身一樣（同大螢幕 screen.js 的 drawPlate）
-    const plates = [];
+    // 名牌跟著各自的角色一起畫，固定在腳底下（不做避讓，理由見大螢幕 screen.js 的 drawPlate）：
+    // 前面的人經過時，後面那人的名字會被擋住，跟角色本身一樣
     for (const p of people) {
       if (p.self) continue;
       const n = p.n;
@@ -574,14 +569,25 @@ export class AvatarRenderer {
       if (!p.visible || !name) continue;
       p.name = name;
       p.fontSize = Math.max(11, Math.round(height * 0.12));
-      const { w: pw, h: ph } = measureNameplate(ctx, name, { fontSize: p.fontSize });
-      plates.push({ id: n.id, x: p.pos.x, y: p.pos.y + NAMEPLATE_DROP, w: pw, h: ph });
     }
-    const target = layoutNameplates(plates, { bottom: h });
 
+    /**
+     * 被道具擋住的人的名牌（2026-12-07）。延後畫，但名牌要跟角色同一個前後順序，兩個條件先到先畫：
+     *   1. 擋住他的那個道具（y）畫完了 → 名牌浮在道具上，站在冰箱後面的人名字照樣看得到
+     *   2. 要畫一個站在他前面、又在他附近（會疊到）的人 → 先畫名牌，讓那個人蓋住它
+     * 原本一律延到整幀最後，從 NPC 前面走過的人身上會蓋著 NPC 的名字。
+     */
     const hidden = [];
+    const flushHidden = (y, x = null) => {
+      for (let i = 0; i < hidden.length;) {
+        const h = hidden[i];
+        if (h.y <= y || (x !== null && Math.abs(h.x - x) < height)) { h.tags(); hidden.splice(i, 1); } else i++;
+      }
+    };
     for (const p of people) {
       drawPropsUntil(p.y);
+      // 這個人比還沒補名牌的人都前面（依 y 排過序）：擋人的道具畫完了、或這個人會疊到他，就先把名牌補上
+      flushHidden(p.y, p.self ? ax : (p.visible ? p.pos.x : null));
       if (p.self) {
         drawCharacter(ctx, {
           state: speed * MAX_SPEED > WALK_THRESHOLD ? 'WALK' : 'IDLE',
@@ -616,26 +622,21 @@ export class AvatarRenderer {
         { time: this.time, maxSpeed: MAX_SPEED, height, travel: n.travel });
       this._hit(n.id, pos, height);
       const tags = () => {
-        if (p.name) {
-          const t = target.get(n.id);
-          let cur = this.plateOffset.get(n.id);
-          if (!cur) { cur = { dx: t.dx, dy: t.dy }; this.plateOffset.set(n.id, cur); }
-          cur.dx += (t.dx - cur.dx) * 0.2;
-          cur.dy += (t.dy - cur.dy) * 0.2;
-          drawNameplate(ctx, pos, p.name, { fontSize: p.fontSize, offset: cur });
-        }
+        if (p.name) drawNameplate(ctx, pos, p.name, { fontSize: p.fontSize });
         if (n.emote && !emoteIsPosed(this.looks.get(n.id)?.sprite, n.emote)) {
           drawEmote(ctx, pos, EMOTE_GLYPH[n.emote], { height });
         }
         const crown = this.crowns.get(n.id);
         if (crown) drawCrownOn(ctx, pos, height, crown, performance.now());
       };
-      // 等一下會被道具擋住的人，名牌與表情留到道具畫完（同大螢幕：名字不被物件擋）
-      if (this.props?.covers(n.x, n.y)) hidden.push(tags);
+      // 等一下會被道具擋住的人，名牌與表情留到「擋住他的那個道具」畫完就畫（同大螢幕：名字不被物件擋）。
+      // 只延到那個道具，不延到整幀最後：站在他前面的人要照常蓋住他的名牌 —— 名牌跟角色同一個前後順序
+      const coverY = this.props?.covers(n.x, n.y) ?? null;
+      if (coverY !== null) hidden.push({ y: coverY, x: pos.x, tags });
       else tags();
     }
     drawPropsUntil(Infinity);
-    for (const tags of hidden) tags();
+    flushHidden(Infinity);
   }
 
   /**

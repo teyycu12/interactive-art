@@ -18,6 +18,11 @@
        手機鍵盤會佔掉半個螢幕，與服裝選擇擠在同一頁時會蓋住角色預覽；
        獨立出來後鍵盤只開關一次，互動乾淨許多。 -->
   <section id="entry">
+    <!-- 語言切換（i18n.js）：掃進來的第一頁右上角。選了會記住，之後每一頁都照這個語言 -->
+    <div class="lang-switch" data-lang-switch data-no-i18n role="group" aria-label="語言 Language">
+      <button type="button" data-lang="zh" aria-pressed="true" lang="zh-Hant">中</button>
+      <button type="button" data-lang="en" aria-pressed="false" lang="en">EN</button>
+    </div>
     <div class="centered">
       <h1>歡迎來到現場</h1>
       <p class="eyebrow" aria-hidden="true">WELCOME IN</p>
@@ -41,10 +46,14 @@
        手機鎖屏太久、切到別的 App，瀏覽器常會把分頁回收，回來時整頁重新載入。
        沒有這一頁的話只能重新拍照生成 —— 但角色其實還存在手機與伺服器上。 -->
   <section id="return" hidden>
+    <div class="lang-switch" data-lang-switch data-no-i18n role="group" aria-label="語言 Language">
+      <button type="button" data-lang="zh" aria-pressed="true" lang="zh-Hant">中</button>
+      <button type="button" data-lang="en" aria-pressed="false" lang="en">EN</button>
+    </div>
     <div class="centered">
       <h1>歡迎回來</h1>
       <div class="return-avatar" id="return-avatar" aria-hidden="true"></div>
-      <p class="lede"><b id="return-name"></b></p>
+      <p class="lede"><b id="return-name" data-no-i18n></b></p>
       <p class="hint">用原本的角色回到場上，不必重新拍照。</p>
     </div>
     <div class="foot">
@@ -108,7 +117,7 @@
         <div class="scan-panel" data-phase="aim">
           <!-- 標題隨鏡頭改寫（見 app.js 的 renderAimCopy）：後鏡頭時看螢幕的是
                幫忙拍的人，前鏡頭時是本人。 -->
-          <h1><span id="aim-pre">幫</span><span class="who-name" id="aim-name"></span><span id="aim-post">拍一張全身照</span></h1>
+          <h1><span id="aim-pre">幫</span><span class="who-name" id="aim-name" data-no-i18n></span><span id="aim-post">拍一張全身照</span></h1>
           <!-- 只有兩種以上風格可選時才顯示（見 app.js 的 loadStyles） -->
           <div class="style-pick" id="style-pick" hidden>
             <p class="style-pick-label">生成風格</p>
@@ -145,7 +154,7 @@
 
         <!-- 階段 3：完成，讓本人決定要不要用 -->
         <div class="scan-panel" data-phase="done" hidden>
-          <h1>這是 <span class="who-name" id="done-name"></span>的角色</h1>
+          <h1>這是 <span class="who-name" id="done-name" data-no-i18n></span>的角色</h1>
           <!-- 問卷的結果：答完不另外停一頁，直接帶到這裡 -->
           <p class="pq-done" id="done-persona" hidden></p>
           <p class="lede">確認後就會出現在大螢幕上，不滿意可以重拍一次。</p>
@@ -221,13 +230,21 @@
     <div class="bar">
       <div id="mini-avatar"></div>
       <div class="who">
-        <b id="my-name">—</b>
+        <b id="my-name" data-no-i18n>—</b>
         <!-- 進場問卷的類型。進場時講過一次，但走動中大家會忘記自己是哪一種動物 -->
         <small id="my-persona" hidden></small>
       </div>
       <span class="score" id="score-chip">0<small>分</small></span>
-      <span class="pill" id="status">連線中…</span>
-      <button class="btn-exit" id="btn-exit" aria-label="離開現場">離開</button>
+      <!-- 工具鈕（2026-12-07）：連線狀態、語言、離開收進選單，頂欄留給名字。
+           右上角的小圓點是連線狀態 —— 狀態收進選單後，斷線仍要一眼看得到（UI-STYLING「亮色只做填色」那節的 .pill.warn） -->
+      <button class="btn-tools" id="btn-tools" type="button" aria-haspopup="dialog" aria-expanded="false"
+              aria-controls="tools-menu" aria-label="工具選單（連線中…）" data-status="">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"
+                transform="translate(-1 0)"/>
+        </svg>
+        <i class="tools-dot" aria-hidden="true"></i>
+      </button>
     </div>
 
     <!-- 任務橫幅。點擊才展開輸入面板，讓數字鍵盤不會干擾搖桿。 -->
@@ -300,7 +317,10 @@
 
     <!-- 搖桿區不放說明文字：手機上那行字會被切掉又擋住場景。操作說明在上方的 #agency -->
     <!-- 搖桿是浮動的：手指按哪裡就出現在哪裡。.joy-hint 只是沒在推時左下角的提示圈 -->
-    <div id="joystick-zone"><div class="joy-hint" aria-hidden="true"></div></div>
+    <!-- 搖桿實際掛在 .joy-pad 上，不是 #joystick-zone 本身：nipplejs 發現 zone 的上一層是 flex
+         （直向手機的 #controller）時，算底座位置不扣 zone 的位置，搖桿會比手指低一整段（2026-12-07）。
+         多包一層，上一層就變成 #joystick-zone（grid），算法才對。見 app.js 的 initJoystick -->
+    <div id="joystick-zone"><div class="joy-hint" aria-hidden="true"></div><div class="joy-pad" id="joy-pad"></div></div>
 
     <!-- 話題桌：同一題，每人猜同桌的一個人（server/topicGuess.js）。不擋搖桿。
          一次只顯示一步、一排選項：先選自己的，再猜對方；做完的步驟縮成一行（2026-10-29）。
@@ -518,7 +538,7 @@
       </div>
     </div>
     <!-- 跟這個人的對話紀錄。存在這支手機上，重新整理也還在 -->
-    <ol class="chat-thread" id="chat-thread" hidden aria-label="對話紀錄"></ol>
+    <ol class="chat-thread" id="chat-thread" hidden aria-label="對話紀錄" data-no-i18n></ol>
     <!-- 點到自己封鎖過的人：要先解除封鎖才能傳 -->
     <div class="msg-blocked" id="msg-blocked" hidden>
       <p id="msg-blocked-text">你已封鎖這個人。解除封鎖後才能傳訊息給他，也會重新收到他的訊息。</p>
@@ -590,6 +610,26 @@
   </div>
 </div>
 
+<!-- ── 工具選單：連線狀態、語言、離開 ─────────────────────
+     放在 #app 外面：pushOverlay 會讓 #app inert，選單本身要能操作。點選單以外的地方收起 -->
+<div class="tools-menu" id="tools-menu" hidden>
+  <div class="tools-panel" role="dialog" aria-labelledby="tools-title">
+    <h2 class="tools-title" id="tools-title">工具</h2>
+    <div class="tools-row">
+      <span class="tools-label">連線狀態</span>
+      <span class="pill" id="status" role="status" aria-live="polite">連線中…</span>
+    </div>
+    <div class="tools-row">
+      <span class="tools-label">語言 Language</span>
+      <div class="lang-switch tools-lang" data-lang-switch data-no-i18n role="group" aria-label="語言 Language">
+        <button type="button" data-lang="zh" aria-pressed="true" lang="zh-Hant">中</button>
+        <button type="button" data-lang="en" aria-pressed="false" lang="en">EN</button>
+      </div>
+    </div>
+    <button class="btn-danger tools-exit" id="btn-exit" type="button">離開現場</button>
+  </div>
+</div>
+
 <div class="overlay" id="confirm-exit" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
     <h2 id="confirm-title">確定要離開嗎？</h2>
@@ -652,6 +692,8 @@
   }).catch(function () { /* 離線：讓頁面自己顯示連線中 */ });
 </script>
 <script src="/vendor/nipplejs.js"></script>
+<!-- 雙語（i18n.js）：放在 app.js 前面，第一次畫面就是選好的語言 -->
+<script type="module" src="i18n.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -18,6 +18,8 @@
 
 import { avatarPortrait } from '/shared/avatarSprite.js';
 import { encounterLabel } from '/shared/encounters.js';
+// 卡片是畫在 canvas 上的，DOM 的翻譯層看不到：畫字前在這裡翻（英文模式才有作用）
+import { t } from './i18n.js';
 
 /**
  * 兩種尺寸。手機上最常見的去處是 IG／FB 限時動態（9:16），4:5 給貼文用。
@@ -186,6 +188,7 @@ function seeded(str) {
  * @returns {number} 實際畫出的寬度
  */
 function pixelText(g, str, x, y, { base = 16, scale = 3, color = INK, align = 'left', font = FONT, weight = 700, maxW = Infinity, shadow = null, outline = null } = {}) {
+  str = t(String(str));
   const px = base * scale;
   // 系統字一律粗體才撐得住；像素字型照它自己的粗細（Fusion 只有 400，硬加粗會糊）
   const w8 = font === PIXEL_CJK ? 400 : font.includes('Silkscreen') ? weight : Math.max(weight, 700);
@@ -218,6 +221,7 @@ function pixelText(g, str, x, y, { base = 16, scale = 3, color = INK, align = 'l
 
 /** 量字寬，規則跟 pixelText 一樣（先量才能置中整行） */
 function textW(g, str, { base = 16, scale = 3, font = FONT, weight = 700 } = {}) {
+  str = t(String(str));
   const w8 = font === PIXEL_CJK ? 400 : font.includes('Silkscreen') ? weight : Math.max(weight, 700);
   g.font = `${w8} ${base * scale}px ${font}`;
   return g.measureText(String(str)).width;

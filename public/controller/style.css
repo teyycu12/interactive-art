@@ -179,6 +179,27 @@ canvas.portrait { image-rendering: pixelated; display: block; }
 .scan-stage.is-pixel img { image-rendering: pixelated; }
 #entry #name-input { max-width: 320px; margin-top: 6px; }
 
+/* ── 語言切換（i18n.js）：進場與歡迎回來兩頁的右上角 ─────────────
+   兩個字的小膠囊，選中的那一格是深底。看起來小（34px 高），可觸範圍撐到 44px（UI-STYLING） */
+#entry, #return { position: relative; }
+.lang-switch {
+  position: absolute; z-index: 5;
+  top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right));
+  display: flex; padding: 3px; gap: 2px;
+  border: 2px solid var(--ink); border-radius: 999px; background: var(--paper);
+}
+.lang-switch button {
+  position: relative; width: auto; min-width: 40px; height: 28px; padding: 0 10px;
+  border: none; border-radius: 999px; background: transparent;
+  font-size: 13px; font-weight: 800; line-height: 1; color: var(--ink); box-shadow: none;
+}
+.lang-switch button::after {
+  content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: max(100%, 44px); height: 44px;
+}
+.lang-switch button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.lang-switch button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
 /* ── 拍照、換裝共用的版面 ──────────────────────────────── */
 /* 拍照與換裝共用的標題列：左邊標題牌、右邊第幾步，最右是切換到另一條路徑 */
 .flow-head { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
@@ -357,16 +378,24 @@ canvas.portrait { image-rendering: pixelated; display: block; }
 /* 名字是唯一可以被犧牲的元素：其餘（積分、連線狀態、離開鍵）都是
    固定寬度的功能性元件，min-width: 0 讓過長的名字在這裡截斷，
    而不是把右側的離開鍵推出畫面外。 */
-/* 名字與類型同一行：名字太長時縮名字（省略號），類型「🐨 無尾熊」永遠完整 */
-.bar .who { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+/* 名字在上、類型在下，分兩行（2026-12-07）。原本擠在同一行：中文時名字被擠成「A…」，
+   英文的「🦎 Chameleon」更長，連類型都只剩「Chame…」。兩行各自拿整格的寬度，
+   剛好塞得進 46px 的狀態列。太長的名字仍然以省略號收尾，不會把右邊的分數擠出去 */
+.bar .who {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
+  gap: 0; line-height: 1.25;
+}
 .bar .who b {
-  display: block; font-size: 16px; min-width: 0;
+  display: block; max-width: 100%; font-size: 15px; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .bar .who small {
-  flex: none; font-size: 13px; font-weight: 700; color: var(--ink-soft); white-space: nowrap;
+  max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12px; font-weight: 700; color: var(--ink-soft); white-space: nowrap;
 }
 .bar .who small[hidden] { display: none; }
+html[lang="en"] .bar .who small { font-size: 11px; font-weight: 500; letter-spacing: 0; }
+
 
 /* 連線狀態做成大螢幕分區牌（「● 食材小站 PANTRY」）的樣子：深底、紙色字、
    前面一顆狀態燈。這顆 pill 是 11px，而且承載「你還連著線嗎」這個現場沒有
@@ -385,6 +414,49 @@ canvas.portrait { image-rendering: pixelated; display: block; }
 }
 .pill.ok::before { background: #7FCB95; }
 .pill.warn::before { background: var(--warn); }
+
+/* ── 工具鈕與選單（2026-12-07）：連線狀態、語言、離開收進來，頂欄留給名字 ─────────
+   鈕看起來 38px（跟分數一樣高），可觸範圍撐到 44px。右上角的小圓點就是連線狀態，
+   顏色跟 .pill 一樣：綠＝已連線、橘＝斷線／重連中、灰＝連線中 */
+.btn-tools {
+  position: relative; flex: none; width: 38px; height: 38px; padding: 0;
+  display: grid; place-items: center;
+  border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); color: var(--ink);
+}
+.bar .btn-tools svg { width: 22px; height: 22px; fill: currentColor; }
+.btn-tools::after {
+  content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 44px; height: 44px;
+}
+.btn-tools[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
+.btn-tools:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tools-dot {
+  position: absolute; top: -2px; right: -2px; width: 12px; height: 12px; border-radius: 50%;
+  background: #9A9186; border: 2px solid var(--paper);
+}
+.btn-tools[data-status="ok"] .tools-dot { background: #7FCB95; }
+/* 斷線時圓點放大一點、加一圈脈動：這是「你還連著線嗎」唯一一眼看得到的地方 */
+.btn-tools[data-status="warn"] .tools-dot { background: var(--warn); width: 14px; height: 14px; animation: tools-dot-pulse 1.4s ease-in-out infinite; }
+@keyframes tools-dot-pulse { 50% { box-shadow: 0 0 0 5px rgba(233, 162, 59, .35); } }
+@media (prefers-reduced-motion: reduce) { .btn-tools[data-status="warn"] .tools-dot { animation: none; } }
+
+.tools-menu { position: fixed; inset: 0; z-index: 60; }
+.tools-menu[hidden] { display: none; }
+.tools-panel {
+  position: absolute;
+  top: calc(64px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right));
+  width: min(280px, calc(100vw - 24px));
+  display: grid; gap: 12px; padding: 14px;
+  background: var(--paper); border: 2.5px solid var(--ink); border-radius: var(--r);
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, .55);
+}
+.tools-title { margin: 0; font-size: 15px; }
+.tools-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tools-label { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+.tools-panel .pill { font-size: 12px; }
+/* 語言切換在選單裡排在一般的流裡（第一頁那顆是貼右上角的絕對定位） */
+.tools-panel .lang-switch { position: static; }
+.tools-exit { width: 100%; }
 
 /* 操控權提示：告訴使用者現在是不是自己在操控（文案見 app.js 的說明） */
 .agency {
@@ -489,6 +561,8 @@ canvas.portrait { image-rendering: pixelated; display: block; }
   transition: opacity .15s;
 }
 #joystick-zone.joy-on .joy-hint { opacity: 0; }
+/* nipplejs 真正掛的那一層：填滿搖桿區（理由見 index.html 與 app.js 的 initJoystick） */
+.joy-pad { position: absolute; inset: 0; touch-action: none; }
 @media (orientation: landscape) { .joy-hint { left: 31px; bottom: 31px; } }
 
 /* 疊在場景上的狀態列要有底板：名字與編號是深色字，廚房的牆面也是深色 */

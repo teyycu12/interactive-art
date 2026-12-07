@@ -82,6 +82,10 @@ pytest backend/        # Python 598
 ngrok 的連線也來自 127.0.0.1，只看位址的話外網的人直接進控制台。給主持人的說明在
 [docs/主持人操作手冊.md](docs/主持人操作手冊.md)（Windows 雙擊 `啟動 PixelAir.cmd`）。
 
+**手機端雙語**（中／EN，第一頁右上角）：翻譯層 `public/controller/i18n.js` 盯著 DOM 查
+`i18n-en.js` 換字，`app.js` 照舊寫中文。**新增手機端的字要補英文**，規則見
+[UI-STYLING.md](docs/notes/UI-STYLING.md)「手機端雙語」。
+
 其他文件：[docs/SCENE-CONTRACT.md](docs/SCENE-CONTRACT.md)（外部場景接入角色的約束）、
 [docs/INTERFACES.md](docs/INTERFACES.md)（事件與 payload 規格）、
 [docs/PRD.md](docs/PRD.md)、[docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)。

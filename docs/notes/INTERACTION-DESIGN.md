@@ -111,6 +111,11 @@ Gather 那一類產品的最快路徑。
 點人改看「放開」：按下處有別人的角色、移動不到 12px、400ms 內放開才算（`TAP_SLOP_PX`、`TAP_MAX_MS`、`pendingTap`），
 拖動一律是走路。放開後瀏覽器補的那個 click 要吞掉，不然會落在剛打開的選人面板背景上把它收起。
 
+**nipplejs 掛在 `#joy-pad`，不是 `#joystick-zone`**（2026-12-07）：nipplejs 0.10 發現 zone 的上一層是 flex 時，
+算底座位置不扣 zone 在畫面上的位置（`parentIsFlex`），搖桿會比手指低一整段 —— 剛好是狀態列＋提示列的高度。
+直向手機的 `#controller` 是 flex，桌機橫向是 grid，所以**網頁試玩測不出來，只有手機直向會偏**。
+多包一層填滿的 `.joy-pad`，它的上一層 `#joystick-zone` 是 grid，算法就對了。不要為了「少一層」把它拿掉。
+
 #### 尋寶：先知模式（`server/treasure.js`）
 
 改成資訊不對稱之後才成立：
