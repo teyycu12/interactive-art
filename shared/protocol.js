@@ -211,6 +211,7 @@ export const MSG_ERRORS = {
   SELF: 'SELF',               // 傳給自己
   RATE_LIMITED: 'RATE_LIMITED', // 傳太快
   BLOCKED: 'BLOCKED',         // 你封鎖了對方：要先解除封鎖才能傳
+  NPC: 'NPC',                 // 對方是 NPC（server/npc.js）：沒有人會回，手機上點 NPC 本來就不會開寫信面板
 };
 
 /**

@@ -2278,6 +2278,7 @@ function handleQuizAnswer(ws, msg) {
 /** 收件人在不在場、手機有沒有連著。私訊只送給連線中的手機，不替離線的人存信 */
 const messagePresence = {
   exists: (id) => stage.agents.has(id),
+  isNpc: (id) => stage.npcs.has(id),
   online: (id) => {
     const sock = controllers.get(id);
     return !!sock && sock.readyState === sock.OPEN;

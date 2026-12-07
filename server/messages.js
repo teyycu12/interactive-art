@@ -61,6 +61,9 @@ export class MessageRelay {
     if (!text) return { ok: false, reason: MSG_ERRORS.EMPTY };
     // 以字元（code point）計，不是 UTF-16 長度：emoji 算一個字，中文也是
     if ([...text].length > this.opts.maxLength) return { ok: false, reason: MSG_ERRORS.TOO_LONG };
+    // NPC 不在 stage.agents 裡，不先擋的話會落到 NOT_FOUND，手機顯示「對方已經離開現場了」——
+    // 人明明還在畫面上走（2026-12-07 現場回報）。手機端點 NPC 本來就不開寫信面板，這裡是第二道
+    if (typeof to === 'string' && presence.isNpc?.(to)) return { ok: false, reason: MSG_ERRORS.NPC };
     if (typeof to !== 'string' || !presence.exists(to)) return { ok: false, reason: MSG_ERRORS.NOT_FOUND };
     if (this.isBlocked(from, to)) return { ok: false, reason: MSG_ERRORS.BLOCKED };
     if (!presence.online(to)) return { ok: false, reason: MSG_ERRORS.OFFLINE };

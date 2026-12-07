@@ -32,6 +32,13 @@ test('字數以字元計：emoji 與中文都算一個字', () => {
   assert.equal(r.send('a', 'b', '😀'.repeat(DIRECT_MESSAGE.maxLength), everyone, T0).ok, true);
 });
 
+test('傳給 NPC：回 NPC，不是「對方已經離開」（NPC 不在場上名單裡，但人明明還在畫面上走）', () => {
+  const r = new MessageRelay();
+  const withNpc = { exists: (id) => id !== 'npc_1', online: (id) => id !== 'npc_1', isNpc: (id) => id === 'npc_1' };
+  assert.equal(r.send('a', 'npc_1', '嗨', withNpc, T0).reason, MSG_ERRORS.NPC);
+  assert.equal(r.send('a', 'b', '嗨', withNpc, T0).ok, true, '真人照常收得到');
+});
+
 test('對方不在場或手機沒連線時告知寄件人', () => {
   const r = new MessageRelay();
   assert.equal(r.send('a', 'ghost', '嗨', { exists: () => false, online: () => false }, T0).reason, MSG_ERRORS.NOT_FOUND);
