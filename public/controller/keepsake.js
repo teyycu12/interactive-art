@@ -285,21 +285,23 @@ export async function makeKeepsake({ name, avatar, persona, peers, minutes = nul
     }
   }
 
-  // ── 標題：寫在天空上，不加框。活動名稱一張小籤 → 誰的今天 → 遇見了 N 個人（整張最大）
+  // ── 標題：寫在天空上，不加框。左上角是活動名稱（像海報角落的活動標），
+  //    下面置中「誰的今天 → 遇見了 N 個人」（整張最大）。
+  //    限動最上面約 200px 會被 IG 的頭像列蓋住，所以名稱放在 head（那條線之下），不貼頂
   const tag = eventName || 'PixelAir';
   const tagOpt = eventName
-    ? { base: 12, scale: 3, font: PIXEL_CJK }
-    : { base: 12, scale: 3, font: 'Silkscreen, monospace', weight: 700 };
-  const tagW = Math.min(textW(g, tag, tagOpt), W - 240);
+    ? { base: 12, scale: 4, font: PIXEL_CJK }
+    : { base: 12, scale: 4, font: 'Silkscreen, monospace', weight: 700 };
+  const tagX = 54;
+  const tagW = Math.min(textW(g, tag, tagOpt), W - tagX * 2 - U * 8);
   const tagBw = Math.round((tagW + U * 8) / U) * U;
-  const tagBh = U * 9;
-  const tagX = Math.round((cx0 - tagBw / 2) / U) * U;
+  const tagBh = U * 12;
   g.fillStyle = INK;
   g.fillRect(tagX + U, F.head, tagBw - U * 2, tagBh);
   g.fillRect(tagX, F.head + U, tagBw, tagBh - U * 2);
-  pixelText(g, tag, cx0, F.head + U * 1.5, { ...tagOpt, color: T.accent, align: 'center', maxW: tagW + 1 });
+  pixelText(g, tag, tagX + U * 4, F.head + U * 2, { ...tagOpt, color: T.accent, maxW: tagW + 1 });
 
-  const nameY = F.head + tagBh + U * 4;
+  const nameY = F.head + tagBh + U * 5;
   pixelText(g, `${name} 的今天`, cx0, nameY, { base: 12, scale: 4, color: INK, align: 'center', maxW: W - 160, outline: WHITE, font: PIXEL_CJK });
 
   const n = named.length;
