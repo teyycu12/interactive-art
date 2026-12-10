@@ -42,6 +42,7 @@ import { listHistoricalAvatars, withAssetOutfit } from './devAvatars.js';
 import { RateLimiter } from './ratelimit.js';
 import { certificateReport } from './certcheck.js';
 import { clientIp } from './clientIp.js';
+import { guarded } from './guarded.js';
 import { photoUrlBase, publicOrigin, savePhoto, requestOrigin, rankLanAddresses } from './photos.js';
 import { qrSvgDataUrl, joinUrlOf } from './joinQr.js';
 import { loadStarters } from './starters.js';
@@ -234,7 +235,8 @@ const autohost = new AutoHost({
   // 任務是不限時發的（倒數由自動主持自己算），結束前送一次，手機與大螢幕各自從這一刻數
   countdown: ({ id, title, ms }) => blastAll(EV.MISSION_COUNTDOWN, { id, title, ms }),
 });
-if (snapshot?.autohost?.enabled === true) autohost.setEnabled(true);
+// 連同「正在跑哪一項、跑了多久」一起接回，見 AutoHost.snapshot
+autohost.restore(snapshot?.autohost);
 
 /**
  * 活動名稱，取代大螢幕左上角的場景名。null 代表還沒設定 ——
@@ -394,7 +396,7 @@ const snapshotData = () => ({
   // NPC：設定與選了哪些外型（null = 自動用最新的幾個）。外型本身是磁碟上的貼圖，不存
   npc: { settings: npcs.settings, library: npcLibraryIds },
   // 自動主持的開關：專展中途伺服器重開，要自己接著主持（跟 NPC 一樣是整台機器的，切換活動不換）
-  autohost: { enabled: autohost.enabled },
+  autohost: autohost.snapshot(),
   // 預設題目不存：之後改版預設題目時，沒改過的活動才會跟著用新版
   personaQuiz: personaQuiz === DEFAULT_PERSONA_QUIZ ? null : personaQuiz,
   bingoFacts: bingoFactsCustom,
@@ -2833,7 +2835,8 @@ wss.on('connection', (ws, req) => {
     console.warn(`[ws] 連線錯誤（${ws.agentId ?? ws.role ?? '未登入'}）：${err.message}`);
   });
 
-  ws.on('message', (raw) => {
+  // 外面那層 guarded：任何一個處理分支丟例外，只丟掉這則訊息，不讓全場斷線（見 guarded.js）
+  ws.on('message', guarded((raw) => {
     // close() 只是開始關閉交握，已在緩衝區中的訊息仍會繼續觸發本事件。
     // 沒有這道防護，一次洪水攻擊會重複記錄數千筆 abuse 日誌。
     if (ws.closing) return;
@@ -3179,7 +3182,11 @@ wss.on('connection', (ws, req) => {
         handleHostMessage(ws, msg);
         break;
     }
-  });
+  }, (_err, [raw]) => {
+    let type = '?';
+    try { type = JSON.parse(raw)?.type ?? '?'; } catch { /* 已在上面忽略的壞 JSON 不會走到這 */ }
+    return `${type}（${ws.agentId ?? ws.role ?? '未登入'}）`;
+  }));
 
   ws.on('close', () => {
     if (ws.role === 'audience') {
@@ -3722,6 +3729,9 @@ const requestCompose = (characters, backdrop, { photoBase = localPhotoBase() } =
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
       catch { resolve({ ok: false, error: 'bad_response' }); }
     });
+    // 回傳到一半生成服務斷線：只有 aborted＋close。不收尾的話 photoInFlight 永遠是 true，
+    // 之後每次拍合照都回「合照進行中」、也切換不了活動，只能重開伺服器（2026-12-10）
+    res.on('close', () => { if (!res.complete) resolve({ ok: false, error: 'vision_service_unavailable' }); });
   });
   up.on('timeout', () => { up.destroy(); resolve({ ok: false, error: 'compose_timeout' }); });
   up.on('error', () => resolve({ ok: false, error: 'vision_service_unavailable' }));

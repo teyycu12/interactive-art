@@ -1376,7 +1376,7 @@ async function takeScanResult(ticket) {
  * 才放棄，回 ticket_lost 讓人重拍；一直連不上則回 null。
  */
 async function recoverScanResult(ticket, onQueue) {
-  // 涵蓋最壞情況：排在隊尾（數分鐘）再加生成逾時（GENERATE_TIMEOUT_MS 150 秒）
+  // 涵蓋最壞情況：排在隊尾（數分鐘）再加生成逾時（GENERATE_TIMEOUT_MS 210 秒）
   const deadline = Date.now() + 8 * 60_000;
   while (Date.now() < deadline) {
     try {
@@ -1425,7 +1425,11 @@ async function submitScanImage(image, source, issue = null) {
   const takeOver = doneSeen
     .then(() => new Promise((r) => setTimeout(r, 4000)))
     .then(() => takeScanResult(ticket))
-    .then((b) => b ?? new Promise(() => {}));
+    // 領的那一下剛好網路抖動（回 null）：結果其實還在伺服器上。原本這裡直接永遠等原本那條
+    // /api/generate —— 可是走到這一步，正是因為那條多半已經斷了，於是卡在 92%（2026-12-10）。
+    // 改用號碼牌繼續等；伺服器真的不認得這張號碼牌了，才退回等原本那條
+    .then((b) => b ?? recoverScanResult(ticket, (q) => { if (!aborter.signal.aborted) progress.setQueue(q); })
+      .then((r) => (r && r.error !== 'ticket_lost' ? r : new Promise(() => {}))));
 
   let body;
   try {
@@ -1996,12 +2000,17 @@ function setStatus(text, cls = '') {
 let serverAlpha = null;
 let serverMode = null;
 let lastSyncSeenAt = 0;
+/** 這條連線已經收到 WELCOME（在場上、伺服器會持續送 CLIENT_SYNC）。候補中、登入中都是 false */
+let syncExpected = false;
+/** 頁面最近一次回到前景的時刻：剛切回來時 lastSyncSeenAt 一定是舊的，要給新的 sync 一點時間到 */
+let visibleSince = Date.now();
 
 function sendMsg(type, payload = {}) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type, ...payload }));
 }
 
 function connect() {
+  syncExpected = false;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(`${proto}//${location.host}`);
   // 事件處理器必須指向「當初綁定的那條連線」，不能讀模組層的 ws ——
@@ -2030,10 +2039,21 @@ function connect() {
   });
 
   ws.addEventListener('message', (e) => {
+    // 已被新連線取代（重新進場、看門狗重連、被拒絕）的舊連線，遲到的訊息一律不處理：
+    // 否則伺服器踢掉舊連線的 taken_over 會把正常的新連線畫面切回「歡迎回來」
+    if (sock.superseded) return;
     let msg;
     try { msg = JSON.parse(e.data); } catch { return; }
 
     if (msg.type === EV.CLIENT_WELCOME) {
+      syncExpected = true;
+      lastSyncSeenAt = Date.now();
+      // 斷線期間可能錯過 QUIZ_ENDED／MISSION_ENDED：問答面板不能自己關（appRoot 被 inert），
+      // 不清掉就整支手機卡到下一題。還在進行的題目與任務，伺服器在 WELCOME 之後會補送
+      quiz = null;
+      myChoice = null;
+      closeQuiz();
+      if (missions.size) { missions.clear(); renderMission(); }
       // 斷線期間可能錯過 BINGO_ENDED：先把舊卡清掉。還在進行的話，
       // 伺服器在 WELCOME 之後會補送一張（sendBingoCatchUp），不會因此看不到卡
       if (bingoCard || bingoAsk) {
@@ -2094,6 +2114,17 @@ function connect() {
       showScreen(hasSavedCharacter() ? 'return' : 'entry');
     } else if (msg.type === EV.CLIENT_REJECT) {
       closeAudienceWait();
+      // 被踢、活動切換／暫停、資料有誤：伺服器只送 REJECT 不關連線。這條連線若留著，
+      // 之後 Wi-Fi 一晃，close 監聽器就會帶著舊名字與外觀自動重連、送 CLIENT_JOIN ——
+      // 被踢的人自己回到大螢幕，切換活動則在新場次多一隻手機不知道的角色（2026-12-10）。
+      // 要再進場一律由使用者按下進場（enterStage 會開新連線）
+      sock.superseded = true;
+      sock.close();
+      quiz = null;
+      myChoice = null;
+      closeQuiz();
+      renderer?.stop();
+      renderer = null;
       // 主持人切換到另一場活動：不是登入失敗，照實說明，回進場畫面重新進場（2026-10-29）
       const switched = msg.kind === 'event_switched' || msg.kind === 'event_paused';
       setStatus(msg.kind === 'event_paused' ? '活動暫停中' : switched ? '活動已切換' : '資料有誤', 'warn');
@@ -2115,11 +2146,37 @@ function connect() {
 
     setStatus('重新連線中…', 'warn');
     // 指數退避上限 5 秒：現場 Wi-Fi 壅塞時避免所有手機同頻重連加劇擁塞
-    setTimeout(connect, reconnectDelay);
+    // 加亂數：伺服器重開時上百支手機不會在同一瞬間一起握手、一起送 JOIN
+    setTimeout(connect, reconnectDelay * (1 + Math.random()));
     reconnectDelay = Math.min(reconnectDelay * 2, 5000);
   });
 }
 
+
+// ── 半開連線看門狗（2026-12-10）──────────────────────────
+//
+// 場館 Wi-Fi 換基地台、DHCP 重新分配時，手機的 TCP 常常收不到 FIN／RST：
+// readyState 一直是 OPEN、close 事件好幾分鐘都不來，畫面顯示「已連線」但搖桿沒反應。
+// 伺服器對場上每支手機以 15Hz 持續送 CLIENT_SYNC，沒有暫停條件，所以「在場上卻
+// 10 秒沒收到任何一則」就是連線死了：丟掉這條、直接開新的（rejoinToken 會接回同一個角色）。
+const SYNC_DEAD_MS = 10_000;
+function checkSyncAlive() {
+  if (!syncExpected || hasLeft || document.hidden) return;
+  if (!ws || ws.readyState !== WebSocket.OPEN || ws.superseded) return;
+  const now = Date.now();
+  if (now - visibleSince < 4000) return;          // 剛切回前景，等新的 sync 到
+  if (now - lastSyncSeenAt < SYNC_DEAD_MS) return;
+  console.warn('[ws] no CLIENT_SYNC for 10s, treating socket as dead and reconnecting');
+  syncExpected = false;
+  ws.superseded = true;
+  try { ws.close(); } catch { /* 已經壞掉的連線 close 也可能丟 */ }
+  const overlay = $('#reconnect-overlay');
+  if (overlay) overlay.hidden = false;
+  setStatus('重新連線中…', 'warn');
+  connect();
+}
+setInterval(checkSyncAlive, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) visibleSince = Date.now(); });
 
 // ── 候補名單（人滿時）────────────────────────────────────
 const audienceWait = $('#audience-wait');

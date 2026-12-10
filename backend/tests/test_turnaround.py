@@ -119,6 +119,52 @@ class SplitTests(unittest.TestCase):
             # 踩進黑框的腳保留下來
             self.assertTrue((np.asarray(img.convert("RGB"))[820, :, 0] == GRAY[0]).any(), name)
 
+    def test_ground_line_under_all_three_is_cleaned(self):
+        """實測（2026-12-10）：模型在三個人腳下畫一條 5px 粗、橫跨整張圖的黑線。
+        剛好跟格線門檻一樣粗，沒擦掉的話三視圖切成一個人，壓頭身比時頭身分家。"""
+        figures = ((120, 380), (600, 780), (1000, 1260))
+        for thick in (5, 9):
+            arr = np.full((768, 1376, 3), 255, dtype=np.uint8)
+            for x0, x1 in figures:
+                arr[50:748, x0:x1] = GRAY
+            arr[749:749 + thick, :] = 20      # 地平線，貼著鞋底
+            buf = io.BytesIO()
+            PILImage.fromarray(arr, "RGB").save(buf, "PNG")
+            views, n = split_turnaround(base64.b64encode(buf.getvalue()).decode())
+            self.assertEqual(n, 3, f"{thick}px 的地平線把三個人連成一個")
+            for name, (x0, x1) in zip(("front", "side", "back"), figures):
+                img = _decode(views[name])
+                self.assertEqual(_gray_columns(img), x1 - x0, f"{name} 還帶著兩旁的地平線")
+                # 腳保留下來
+                self.assertTrue((np.asarray(img.convert("RGB"))[740, :, 0] == GRAY[0]).any(), name)
+
+    def test_long_dark_hem_above_the_ground_zone_is_kept(self):
+        """地平線只擦腳底那段的細線；身上的長下襬（粗）不動。"""
+        arr = np.full((768, 1376, 3), 255, dtype=np.uint8)
+        for x0, x1 in ((120, 380), (600, 780), (1000, 1260)):
+            arr[50:748, x0:x1] = GRAY
+        arr[640:660, 120:380] = 20            # 正面 20px 粗的深色下襬，寬 260px
+        buf = io.BytesIO()
+        PILImage.fromarray(arr, "RGB").save(buf, "PNG")
+        views, n = split_turnaround(base64.b64encode(buf.getvalue()).decode())
+        self.assertEqual(n, 3)
+        front = np.asarray(_decode(views["front"]).convert("RGB"))
+        self.assertEqual(int((front[650, :, 0] == 20).sum()), 260)
+
+    def test_side_view_sole_outline_is_kept(self):
+        """側面的鞋子是橫的，鞋底描邊又長又細；只擦橫跨好幾個人的線，鞋底不能被擦出缺口。"""
+        arr = np.full((768, 1376, 3), 255, dtype=np.uint8)
+        for x0, x1 in ((120, 380), (600, 700), (1000, 1260)):
+            arr[50:740, x0:x1] = GRAY
+        arr[730:740, 600:720] = 200           # 側面的鞋子：120px 長、10px 高，鞋尖凸出褲管
+        arr[740:743, 600:720] = 20            # 3px 的鞋底描邊
+        buf = io.BytesIO()
+        PILImage.fromarray(arr, "RGB").save(buf, "PNG")
+        views, n = split_turnaround(base64.b64encode(buf.getvalue()).decode())
+        self.assertEqual(n, 3)
+        side = np.asarray(_decode(views["side"]).convert("RGB"))
+        self.assertEqual(int((side[741, :, 0] == 20).sum()), 120)
+
     def test_blank_image_returns_none(self):
         views, n = split_turnaround(_sheet([]))
         self.assertIsNone(views)

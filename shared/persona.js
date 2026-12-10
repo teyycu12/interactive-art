@@ -43,7 +43,7 @@ export const CHAMELEON = {
 
 /** 五種結果，依顯示順序。主辦端的分佈與名冊都照這個順序排 */
 export const PERSONA_RESULTS = [PERSONA_TYPES.D, PERSONA_TYPES.I, PERSONA_TYPES.S, PERSONA_TYPES.C, CHAMELEON];
-export const PERSONA_RESULT_MAP = Object.fromEntries(PERSONA_RESULTS.map((t) => [t.id, t]));
+export const PERSONA_RESULT_MAP = Object.assign(Object.create(null), Object.fromEntries(PERSONA_RESULTS.map((t) => [t.id, t])));
 
 /** 標籤的鍵名（server/traits.js）。主辦端名冊與人物賓果的條件都讀這個標籤 */
 export const PERSONA_TRAIT_KEY = 'persona';

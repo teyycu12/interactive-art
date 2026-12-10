@@ -92,6 +92,62 @@ export class AutoHost {
     this.log(on ? '自動主持開啟' : '自動主持關閉');
   }
 
+  /**
+   * 落地進快照的狀態（2026-12-10）。
+   *
+   * 原本只存 enabled：自動主持發出的任務會隨快照還原成進行中，但「這是我發的、幾點開始、
+   * 限時多久」只在記憶體裡。伺服器一重開（含崩潰重啟），tick 看到有任務在跑、自己手上卻沒有，
+   * 就當成主持人發的、停在 manual 等它結束 —— 而自動主持發的任務不限時，永遠不會自己結束，
+   * 無人值守的專展整條節目單就停在那裡。
+   */
+  snapshot(now = Date.now()) {
+    const cur = this.current;
+    const stepIndex = cur ? this.playlist.indexOf(cur.step) : -1;
+    return {
+      enabled: this.enabled,
+      pointer: this.pointer,
+      quizIndex: this.quizIndex,
+      wordcloudIndex: this.wordcloudIndex,
+      rotation: [...this.rotation],
+      current: cur && stepIndex >= 0 ? {
+        stepIndex, kind: cur.step.kind, label: cur.label,
+        elapsedMs: Math.max(0, now - cur.startedAt),
+        missionId: cur.missionId ?? null, asked: cur.asked ?? null,
+        countdownSent: cur.countdownSent === true,
+      } : null,
+    };
+  }
+
+  /** 由快照還原。節目內容改過、對不上的那一項就丟掉（退回原本的 manual 行為），其餘照常接上 */
+  restore(snap, now = Date.now()) {
+    if (!snap || snap.enabled !== true) return;
+    this.setEnabled(true, now);
+    const n = this.playlist.length;
+    const int = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+    this.pointer = n ? int(snap.pointer) % n : 0;
+    this.quizIndex = int(snap.quizIndex);
+    this.wordcloudIndex = int(snap.wordcloudIndex);
+    if (Array.isArray(snap.rotation)) {
+      for (const pair of snap.rotation) {
+        if (Array.isArray(pair) && Number.isInteger(pair[0]) && Number.isInteger(pair[1])) this.rotation.set(pair[0], pair[1]);
+      }
+    }
+    const c = snap.current;
+    const step = c && Number.isInteger(c.stepIndex) ? this.playlist[c.stepIndex] : null;
+    if (!step || step.kind !== c.kind) return;
+    this.current = {
+      step,
+      label: typeof c.label === 'string' ? c.label : labelOf(step, ''),
+      startedAt: now - (Number.isFinite(c.elapsedMs) ? Math.max(0, c.elapsedMs) : 0),
+      ...(typeof c.missionId === 'string' && { missionId: c.missionId }),
+      ...(Number.isInteger(c.asked) && { asked: c.asked }),
+      ...(c.countdownSent === true && { countdownSent: true }),
+    };
+    this.restUntil = 0;
+    this.phase = 'running';
+    this.log(`重開後接回：${this.current.label}`);
+  }
+
   tick(now = Date.now()) {
     if (!this.enabled) { this.phase = 'off'; return; }
     const s = this.status();

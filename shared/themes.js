@@ -74,7 +74,7 @@ export const THEMES = [
 
 export const DEFAULT_THEME = 'kitchen';
 
-export const THEME_MAP = Object.fromEntries(THEMES.map((t) => [t.id, t]));
+export const THEME_MAP = Object.assign(Object.create(null), Object.fromEntries(THEMES.map((t) => [t.id, t])));
 
 export const isThemeId = (id) => typeof id === 'string' && Object.hasOwn(THEME_MAP, id);
 

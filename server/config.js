@@ -323,7 +323,7 @@ export const VISION_PORT = Number(process.env.VISION_PORT || 5055);
  * 同時送去生成的人數上限。**與生成服務共用 .env 的 GEN_MAX_CONCURRENT。**
  *
  * 兩邊原本各自寫死 4。Node 這邊若比 Python 大，多出來的請求會在 Python 的
- * 信號量上隱形排隊 —— 手機顯示「輪到你了」卻還要再等一輪，而且 150 秒的
+ * 信號量上隱形排隊 —— 手機顯示「輪到你了」卻還要再等一輪，而且 210 秒的
  * 逾時已經開始計。若比 Python 小，則是白白少用了上游的配額。
  *
  * Node 不載入 .env（API 金鑰沒有理由進到這個行程），所以只從檔案裡挑出

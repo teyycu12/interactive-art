@@ -72,6 +72,22 @@ function connect(key) {
   });
 }
 
+/**
+ * 主辦端的所有操作都走這裡（2026-12-10）。
+ *
+ * 原本直接 `ws?.send(...)`：重連那 1.5 秒加上握手期間 readyState 是 CONNECTING，
+ * send 會丟 InvalidStateError；已關閉時則安靜丟掉。兩種情況主持人都以為按到了
+ * （拍照、暫停、出題），畫面上的本機狀態卻已經改了。送不出去就照實說。
+ */
+function hostSend(data) {
+  if (ws?.readyState !== WebSocket.OPEN) {
+    showError('連線中斷，這個操作沒有送出；等上方顯示「已連線」再按一次');
+    return false;
+  }
+  ws.send(data);
+  return true;
+}
+
 function handle(msg, key) {
   switch (msg.type) {
     case EV.HOST_EVENTS:
@@ -316,7 +332,7 @@ $('#photo-arrange').addEventListener('change', () => {
 
 $('#btn-photo').addEventListener('click', () => {
   $('#btn-photo').disabled = true;
-  ws?.send(JSON.stringify({ type: EV.HOST_TAKE_PHOTO, arrange: $('#photo-arrange').value }));
+  hostSend(JSON.stringify({ type: EV.HOST_TAKE_PHOTO, arrange: $('#photo-arrange').value }));
 });
 
 const setConn = (text, warn) => {
@@ -667,7 +683,7 @@ function openEvent(e) {
   lastAction = 'events';
   // 伺服器切換後所有連線會重連；重連後直接進這場的控制台
   try { sessionStorage.setItem(ENTER_KEY, e.id); } catch { /* 略 */ }
-  ws?.send(JSON.stringify({ type: EV.HOST_OPEN_EVENT, id: e.id }));
+  hostSend(JSON.stringify({ type: EV.HOST_OPEN_EVENT, id: e.id }));
 }
 
 /** 暫停：場上的手機回進場畫面、新的人進不來，大螢幕顯示「活動暫停中」。資料都保留 */
@@ -676,13 +692,13 @@ function pauseEvent(paused, e) {
     ? `暫停「${e.name || '未命名活動'}」？場上 ${e.onStage} 人的手機會回到進場畫面，重新開始後再進場就接得回原本的資料。`
     : `暫停「${e?.name || '未命名活動'}」？暫停期間手機進不來，大螢幕會顯示「活動暫停中」。`)) return;
   lastAction = 'events';
-  ws?.send(JSON.stringify({ type: EV.HOST_PAUSE_EVENT, paused }));
+  hostSend(JSON.stringify({ type: EV.HOST_PAUSE_EVENT, paused }));
 }
 
 function deleteEvent(e) {
   if (!confirm(`刪除「${e.name || '未命名活動'}」？這場活動的參與者、積分與紀錄都會一起刪掉，無法復原。`)) return;
   lastAction = 'events';
-  ws?.send(JSON.stringify({ type: EV.HOST_DELETE_EVENT, id: e.id }));
+  hostSend(JSON.stringify({ type: EV.HOST_DELETE_EVENT, id: e.id }));
 }
 
 $('#btn-new-event').addEventListener('click', () => {
@@ -694,7 +710,7 @@ $('#btn-new-event').addEventListener('click', () => {
 $('#btn-events').addEventListener('click', () => {
   eventChosen = false;
   try { sessionStorage.removeItem(ENTER_KEY); } catch { /* 略 */ }
-  ws?.send(JSON.stringify({ type: EV.HOST_LIST_EVENTS }));
+  hostSend(JSON.stringify({ type: EV.HOST_LIST_EVENTS }));
   showEvents();
 });
 
@@ -713,12 +729,12 @@ $('#btn-setup').addEventListener('click', () => {
   if (setupCreating) {
     // 伺服器建好就切過去，所有連線會重連；重連後直接進新活動的控制台
     try { sessionStorage.setItem(ENTER_KEY, 'next'); } catch { /* 略 */ }
-    ws?.send(JSON.stringify({
+    hostSend(JSON.stringify({
       type: EV.HOST_CREATE_EVENT, theme: setupTheme, name, subtitle: $('#event-subtitle').value.trim(),
     }));
     return;
   }
-  ws?.send(JSON.stringify({
+  hostSend(JSON.stringify({
     type: EV.HOST_SETUP_EVENT,
     theme: setupTheme,
     name,
@@ -751,7 +767,7 @@ $('#setup-themes').addEventListener('keydown', (e) => {
 // 不樂觀切換：兩台主辦端同時開著時，畫面上顯示的才會是大螢幕真正的狀態。
 const sendScreen = (cmd, value) => {
   lastAction = 'screen';
-  ws?.send(JSON.stringify({ type: EV.HOST_SCREEN_CMD, cmd, value }));
+  hostSend(JSON.stringify({ type: EV.HOST_SCREEN_CMD, cmd, value }));
 };
 
 // ── 用手機當遙控器：按了才向伺服器要 QR，收起時把圖也清掉 ──
@@ -760,7 +776,7 @@ $('#btn-remote-qr').addEventListener('click', () => {
   $('#remote-qr').hidden = !open;
   $('#btn-remote-qr').setAttribute('aria-expanded', String(open));
   $('#btn-remote-qr').textContent = open ? '收起遙控器 QR' : '顯示遙控器 QR';
-  if (open) ws?.send(JSON.stringify({ type: EV.HOST_REQUEST_REMOTE }));
+  if (open) hostSend(JSON.stringify({ type: EV.HOST_REQUEST_REMOTE }));
   else $('#remote-qr-img').removeAttribute('src');
 });
 
@@ -815,13 +831,13 @@ $('#btn-screen-debug').addEventListener('click', () => sendScreen('debug', !scre
 let topicsOn = true;
 $('#btn-topics').addEventListener('click', () => {
   lastAction = 'screen';
-  ws?.send(JSON.stringify({ type: EV.HOST_SET_TOPICS, enabled: !topicsOn }));
+  hostSend(JSON.stringify({ type: EV.HOST_SET_TOPICS, enabled: !topicsOn }));
 });
 // 專展自動主持（server/autohost.js）。同話題桌：狀態只由 HOST_STATE 決定，不樂觀切換
 let autohostOn = false;
 $('#btn-autohost').addEventListener('click', () => {
   lastAction = 'runsheet';
-  ws?.send(JSON.stringify({ type: EV.HOST_SET_AUTOHOST, enabled: !autohostOn }));
+  hostSend(JSON.stringify({ type: EV.HOST_SET_AUTOHOST, enabled: !autohostOn }));
 });
 
 // 進行中那一項的倒數：伺服器只在結束時間換了才推（見 index.js 的 lastAutohostSig），秒數在這裡自己數
@@ -842,7 +858,7 @@ setInterval(paintAutohostClock, 500);
 
 $('#btn-autohost-skip').addEventListener('click', () => {
   lastAction = 'runsheet';
-  ws?.send(JSON.stringify({ type: EV.HOST_AUTOHOST_SKIP }));
+  hostSend(JSON.stringify({ type: EV.HOST_AUTOHOST_SKIP }));
 });
 
 function renderAutohost(v) {
@@ -940,13 +956,13 @@ function renderReports(reports) {
     kick.disabled = !r.fromPresent;
     kick.addEventListener('click', () => {
       if (!confirm(`確定要將「${r.fromName}」移出現場嗎？`)) return;
-      ws?.send(JSON.stringify({ type: EV.HOST_KICK, agentId: r.from }));
+      hostSend(JSON.stringify({ type: EV.HOST_KICK, agentId: r.from }));
       pushFeed(`移除參與者 ${r.fromName}（因檢舉）`, 'ev-mission');
     });
     const done = document.createElement('button');
     done.className = 'btn-ghost';
     done.textContent = '已處理';
-    done.addEventListener('click', () => ws?.send(JSON.stringify({ type: EV.HOST_DISMISS_REPORT, messageId: r.messageId })));
+    done.addEventListener('click', () => hostSend(JSON.stringify({ type: EV.HOST_DISMISS_REPORT, messageId: r.messageId })));
     actions.append(kick, done);
     li.append(head, text, actions);
     list.append(li);
@@ -1001,7 +1017,7 @@ function renderWordCloudWords(cloud) {
     hide.className = 'btn-link wc-hide';
     hide.textContent = '隱藏';
     hide.addEventListener('click', () => {
-      ws?.send(JSON.stringify({ type: EV.HOST_HIDE_WORD, word: w.text }));
+      hostSend(JSON.stringify({ type: EV.HOST_HIDE_WORD, word: w.text }));
       li.remove();   // 先從清單拿掉，伺服器的 WORDCLOUD_STATE 隨後會確認
     });
     li.append(text, n, hide);
@@ -1019,14 +1035,14 @@ $('#btn-wordcloud-start').addEventListener('click', () => {
   const step = wordcloudStep();
   if (!step) return;
   lastAction = 'wordcloud';
-  ws?.send(JSON.stringify(step.msg));
+  hostSend(JSON.stringify(step.msg));
 });
 $('#wordcloud-question').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.isComposing) $('#btn-wordcloud-start').click();
 });
 $('#btn-wordcloud-close').addEventListener('click', () => {
   lastAction = 'wordcloud';
-  ws?.send(JSON.stringify({ type: EV.HOST_CLOSE_WORDCLOUD }));
+  hostSend(JSON.stringify({ type: EV.HOST_CLOSE_WORDCLOUD }));
 });
 
 function buildMissionTypes() {
@@ -1237,7 +1253,7 @@ $('#btn-publish').addEventListener('click', () => {
     if (!confirm(`現在沒有人做得完這個任務：\n${missionCheck.summary}\n\n仍要發布嗎？`)) return;
     step.force = true;
   }
-  ws?.send(JSON.stringify(step));
+  hostSend(JSON.stringify(step));
 });
 
 /**
@@ -1273,7 +1289,7 @@ function closeMissionAsk(id) {
   const left = m ? m.totalAgents - m.finished : 0;
   if (left > 0 && !confirm(`「${m.title}」還有 ${left} 人沒達標，確定要現在結算嗎？`)) return;
   lastAction = 'mission';
-  ws?.send(JSON.stringify({ type: EV.HOST_CLOSE_MISSION, missionId: id }));
+  hostSend(JSON.stringify({ type: EV.HOST_CLOSE_MISSION, missionId: id }));
 }
 
 function renderMissions() {
@@ -1449,7 +1465,7 @@ $('#bingo-facts').addEventListener('input', () => {
 $('#btn-bingo-facts-save').addEventListener('click', () => {
   lastAction = 'bingo';
   const facts = $('#bingo-facts').value.split('\n').map((t) => t.trim()).filter(Boolean);
-  ws?.send(JSON.stringify({ type: EV.HOST_SET_BINGO_FACTS, facts }));
+  hostSend(JSON.stringify({ type: EV.HOST_SET_BINGO_FACTS, facts }));
   bingoFactsSaving = true;
   $('#btn-bingo-facts-save').disabled = true;
 });
@@ -1459,28 +1475,28 @@ $('#btn-bingo-facts-reset').addEventListener('click', () => {
   lastAction = 'bingo';
   bingoFactsDirty = false;
   bingoFactsSaving = false;
-  ws?.send(JSON.stringify({ type: EV.HOST_SET_BINGO_FACTS, facts: null }));
+  hostSend(JSON.stringify({ type: EV.HOST_SET_BINGO_FACTS, facts: null }));
 });
 
 $('#btn-bingo-start').addEventListener('click', () => {
   lastAction = 'bingo';
-  ws?.send(JSON.stringify({ type: EV.HOST_START_BINGO, durationMs: Number($('#bingo-duration').value) }));
+  hostSend(JSON.stringify({ type: EV.HOST_START_BINGO, durationMs: Number($('#bingo-duration').value) }));
 });
 
 $('#btn-bingo-end').addEventListener('click', () => {
   if (!confirm('確定要結束這一輪賓果嗎？')) return;
-  ws?.send(JSON.stringify({ type: EV.HOST_END_BINGO }));
+  hostSend(JSON.stringify({ type: EV.HOST_END_BINGO }));
 });
 $('#btn-photo-qr').addEventListener('click', () => {
   if (!photoQrState) return;
-  ws?.send(JSON.stringify({ type: EV.HOST_PHOTO_QR, visible: !photoQrState.visible }));
+  hostSend(JSON.stringify({ type: EV.HOST_PHOTO_QR, visible: !photoQrState.visible }));
 });
 $('#btn-wordcloud-dismiss').addEventListener('click', () => {
-  ws?.send(JSON.stringify({ type: EV.HOST_DISMISS_WORDCLOUD }));
+  hostSend(JSON.stringify({ type: EV.HOST_DISMISS_WORDCLOUD }));
 });
 $('#btn-bingo-deal').addEventListener('click', () => {
   if (!confirm('還沒勾完的人就當作都不符合，確定直接發卡嗎？')) return;
-  ws?.send(JSON.stringify({ type: EV.HOST_BINGO_DEAL }));
+  hostSend(JSON.stringify({ type: EV.HOST_BINGO_DEAL }));
 });
 
 
@@ -1569,7 +1585,7 @@ function renderState(state) {
     kick.textContent = '移除';
     kick.addEventListener('click', () => {
       if (!confirm(`確定要將「${a.name}」移出現場嗎？`)) return;
-      ws?.send(JSON.stringify({ type: EV.HOST_KICK, agentId: a.id }));
+      hostSend(JSON.stringify({ type: EV.HOST_KICK, agentId: a.id }));
       pushFeed(`移除參與者 ${a.name}`, 'ev-mission');
     });
     act.append(kick);
@@ -1879,7 +1895,7 @@ function selectTab(id, focus = false) {
 }
 
 // ── 所有參與過的角色（系統分頁）──────────────────────────
-const requestParticipantsAll = () => ws?.send(JSON.stringify({ type: EV.HOST_LIST_PARTICIPANTS }));
+const requestParticipantsAll = () => hostSend(JSON.stringify({ type: EV.HOST_LIST_PARTICIPANTS }));
 
 /** 參與過的角色：伺服器給的整份，排序在這裡做（點表頭切換正序／倒序） */
 let peopleAll = [];
@@ -2188,7 +2204,7 @@ function startQuiz(draft) {
   const step = quizStep(draft);
   if (!step) return;
   lastAction = 'quiz';
-  ws?.send(JSON.stringify(step.msg));
+  hostSend(JSON.stringify(step.msg));
 }
 
 // ── 連續問答：題庫一次跑完 ────────────────────────────────
@@ -2224,7 +2240,7 @@ function startRun() {
 /** 收掉這題、接著出下一題；最後一題時結束整輪 */
 function nextInRun() {
   if (!quizRun) return;
-  ws?.send(JSON.stringify({ type: EV.HOST_END_QUIZ }));
+  hostSend(JSON.stringify({ type: EV.HOST_END_QUIZ }));
   const next = quizRun.index + 1;
   if (next >= quizRun.items.length) {
     pushFeed(`問答結束，共 ${quizRun.items.length} 題`, 'ev-quiz');
@@ -2244,7 +2260,7 @@ $('#btn-quiz-stop').addEventListener('click', () => {
   if (!confirm('中止這一輪問答？目前這題會直接收掉，後面的題目不再出。')) return;
   quizRun = null;
   saveRun();
-  ws?.send(JSON.stringify({ type: EV.HOST_END_QUIZ }));
+  hostSend(JSON.stringify({ type: EV.HOST_END_QUIZ }));
 });
 
 $('#btn-quiz-save').addEventListener('click', () => {
@@ -2337,11 +2353,11 @@ function showBankMsg(text, errors = []) {
 }
 
 $('#btn-quiz-reveal').addEventListener('click', () => {
-  ws?.send(JSON.stringify({ type: EV.HOST_REVEAL_QUIZ }));
+  hostSend(JSON.stringify({ type: EV.HOST_REVEAL_QUIZ }));
 });
 
 $('#btn-quiz-end').addEventListener('click', () => {
-  ws?.send(JSON.stringify({ type: EV.HOST_END_QUIZ }));
+  hostSend(JSON.stringify({ type: EV.HOST_END_QUIZ }));
 });
 
 function renderBank() {
@@ -2748,7 +2764,7 @@ function renderRunSheet() {
 for (const [id, format] of [['#btn-report-people', 'people'], ['#btn-report-activities', 'activities']]) {
   $(id).addEventListener('click', () => {
     lastAction = 'report';
-    ws?.send(JSON.stringify({ type: EV.HOST_REQUEST_REPORT, format }));
+    hostSend(JSON.stringify({ type: EV.HOST_REQUEST_REPORT, format }));
   });
 }
 
@@ -2999,12 +3015,12 @@ $('#btn-scoring-save').addEventListener('click', () => {
   }
   lastAction = 'scoring';
   const values = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v)]));
-  ws?.send(JSON.stringify({ type: EV.HOST_SET_SCORING, scoring: values }));
+  hostSend(JSON.stringify({ type: EV.HOST_SET_SCORING, scoring: values }));
 });
 $('#btn-scoring-reset').addEventListener('click', () => {
   if (!confirm('配分恢復成預設值？')) return;
   lastAction = 'scoring';
-  ws?.send(JSON.stringify({ type: EV.HOST_SET_SCORING, scoring: null }));
+  hostSend(JSON.stringify({ type: EV.HOST_SET_SCORING, scoring: null }));
 });
 buildScoringFields();
 
@@ -3183,7 +3199,7 @@ $('#btn-persona-add-q').addEventListener('click', () => {
 $('#btn-persona-save').addEventListener('click', () => {
   lastAction = 'persona';
   // 不先當作已存：等伺服器廣播回 HOST_PERSONA_QUIZ 才清掉 dirty（見 personaSaving）
-  ws?.send(JSON.stringify({ type: EV.HOST_SET_PERSONA_QUIZ, quiz: personaDraft }));
+  hostSend(JSON.stringify({ type: EV.HOST_SET_PERSONA_QUIZ, quiz: personaDraft }));
   personaSaving = true;
   $('#btn-persona-save').disabled = true;
 });
@@ -3193,7 +3209,7 @@ $('#btn-persona-reset').addEventListener('click', () => {
   lastAction = 'persona';
   personaDirty = false;
   personaSaving = false;
-  ws?.send(JSON.stringify({ type: EV.HOST_SET_PERSONA_QUIZ, quiz: null }));
+  hostSend(JSON.stringify({ type: EV.HOST_SET_PERSONA_QUIZ, quiz: null }));
 });
 
 // ── NPC（server/npc.js）──────────────────────────────────────
@@ -3203,7 +3219,7 @@ let npcInfo = null;
 let npcSendTimer = null;
 
 function sendNpc(patch) {
-  ws?.send(JSON.stringify({ type: EV.HOST_SET_NPC, ...patch }));
+  hostSend(JSON.stringify({ type: EV.HOST_SET_NPC, ...patch }));
 }
 
 function renderNpc(info) {

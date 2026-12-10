@@ -36,9 +36,10 @@ export const COLOR_FAMILIES = [
   { id: 'MONO',   label: '黑白灰', glyph: '⚪', swatch: '#6D6875', hueRange: null },
 ];
 
-export const COLOR_FAMILY_MAP = Object.fromEntries(
+// 沒有原型：拿外部字串查表時 'constructor' 之類不能查到東西（同 avatars.js 的 byId）
+export const COLOR_FAMILY_MAP = Object.assign(Object.create(null), Object.fromEntries(
   COLOR_FAMILIES.map((f) => [f.id, f]),
-);
+));
 
 /**
  * 飽和度低於此值視為無彩色。

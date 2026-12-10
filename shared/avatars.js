@@ -60,7 +60,10 @@ export const ACCENT_COLORS = [
 // ─────────────────────────────────────────────────────────────
 // 查詢與驗證
 // ─────────────────────────────────────────────────────────────
-const byId = (list) => Object.fromEntries(list.map((p) => [p.id, p]));
+// 沒有原型的物件：用客戶端送來的字串查表時，'constructor'／'toString'／'__proto__' 不能查到東西。
+// 一般物件的話 HEAD_MAP['constructor'] 是 Object 函式（truthy），捏臉驗證整個被繞過，
+// 之後大螢幕、全場手機、主辦端名冊畫到這個人就丟例外（2026-12-10）
+const byId = (list) => Object.assign(Object.create(null), Object.fromEntries(list.map((p) => [p.id, p])));
 const HEAD_MAP = byId(HEADS);
 const FACE_MAP = byId(FACES);
 const BODY_MAP = byId(BODIES);

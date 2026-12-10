@@ -184,7 +184,7 @@ function resolveStatic(urlPath) {
 const MAX_PHOTO_BYTES = 12 * 1024 * 1024;
 
 /** 生成走兩次外部 API（VLM + 生圖），比一般請求慢得多 */
-const GENERATE_TIMEOUT_MS = 150_000;
+const GENERATE_TIMEOUT_MS = 210_000;
 
 const DEFAULT_FALLBACK_COLORS = {
   skin: '#F4C08A', hair: '#4A2C1A', torso: '#8FA05E', legs: '#B7A98A',
@@ -381,6 +381,9 @@ function proxyPreview(req, res) {
         res.writeHead(up.statusCode ?? 200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(Buffer.concat(out));
       });
+      // 回應送到一半上游斷線（生成服務崩潰／重開）：只會有 aborted＋close，沒有 end 也沒有 error。
+      // 不在這裡收尾，名額永遠少一個、手機的 fetch 永遠掛著（2026-12-10，見 forwardGenerate 同一道防護）
+      up.on('close', () => { if (!up.complete) degrade('vision_service_unavailable'); });
     });
 
     const degrade = (error) => {
@@ -432,6 +435,7 @@ function proxyStyles(req, res) {
       stylesCacheAt = Date.now();
       sendJSON(res, 200, payload);
     });
+    up.on('close', () => { if (!up.complete) degrade(); });
   });
 
   // 生成服務還沒起來時**不要快取空清單** —— 佈場時先開手機、後開生成服務
@@ -500,6 +504,9 @@ function proxyDressup(req, res, upstreamPath) {
         try { parsed = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { /* 見下 */ }
         sendJSON(res, 200, parsed ?? { ok: false, error: 'bad_response' });
       });
+      // 回應送到一半上游斷線（生成服務崩潰／重開）：只會有 aborted＋close，沒有 end 也沒有 error。
+      // 不在這裡收尾，名額永遠少一個、手機的 fetch 永遠掛著（2026-12-10，見 forwardGenerate 同一道防護）
+      up.on('close', () => { if (!up.complete) degrade(); });
     });
     // 生成服務沒開：換裝也不通，手機端會退回捏臉
     const degrade = () => {
@@ -508,6 +515,8 @@ function proxyDressup(req, res, upstreamPath) {
     };
     upstream.on('timeout', () => { upstream.destroy(); degrade(); });
     upstream.on('error', degrade);
+    // 手機先走掉也要讓出名額
+    res.on('close', release);
     upstream.end(isCatalog ? undefined : body);
   });
 }
@@ -534,6 +543,8 @@ function proxyHostHistory(req, res, upstreamPath, isBinary) {
       if (up.headers['content-disposition']) headers['Content-Disposition'] = up.headers['content-disposition'];
       res.writeHead(up.statusCode ?? 200, headers);
       up.pipe(res);
+      // 傳到一半上游斷線：pipe 不會替我們結束 res，主辦端的下載會一直轉圈
+      up.on('close', () => { if (!up.complete) res.destroy(); });
       return;
     }
     const out = [];
@@ -542,6 +553,7 @@ function proxyHostHistory(req, res, upstreamPath, isBinary) {
       res.writeHead(up.statusCode ?? 200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(Buffer.concat(out));
     });
+    up.on('close', () => { if (!up.complete) degrade(); });
   });
 
   const degrade = () => {

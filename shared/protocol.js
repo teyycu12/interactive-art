@@ -454,10 +454,10 @@ export const ACTIONS = ['WAVE', ...EMOJI_EMOTES.map((e) => e.id), ...MOTION_EMOT
  * 大螢幕與手機端 POV 都要畫，放在協定層避免兩邊各存一份而漂移
  * （與 QUIZ_CHOICES 的顏色符號是同一個理由）。
  */
-export const EMOTE_GLYPH = {
+export const EMOTE_GLYPH = Object.assign(Object.create(null), {
   CHEERS: '🍻', WAVE: '👋',
   ...Object.fromEntries(EMOJI_EMOTES.map((e) => [e.id, e.glyph])),
-};
+});
 
 /** 是不是角色動作（不畫頭上圖示） */
 export const MOTION_IDS = new Set(MOTION_EMOTES.map((e) => e.id));
