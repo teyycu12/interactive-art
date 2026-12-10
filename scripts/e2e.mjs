@@ -670,13 +670,14 @@ check('未認證連線無法發布任務', missionStates.length === 0, `收到 $
   host.send(JSON.stringify({ type: 'HOST_SCREEN_CMD', cmd: 'debug', value: false }));
   await sleep(100);
 
-  // 進場 QR（REVIEW E1）：預設關；主辦端打開後大螢幕拿到手機頁面的網址與 SVG 圖，
+  // 進場 QR（REVIEW E1）：預設開；主辦端打開後大螢幕拿到手機頁面的網址與 SVG 圖，
   // 新連上的大螢幕也補得到；關掉後不再帶圖
   {
     const joins = [];
     const onJoin = (d) => { const m = JSON.parse(d); if (m.type === 'SCREEN_SETTINGS') joins.push(m.joinQr ?? null); };
     screen.on('message', onJoin);
-    check('進場 QR 預設不顯示', settings[0]?.joinQr === false, JSON.stringify(settings[0]));
+    // 2026-12-07 起開機就顯示（server/index.js 的 screenSettings）：場上沒人時 QR 在大螢幕正中間
+    check('進場 QR 預設顯示', settings[0]?.joinQr === true, JSON.stringify(settings[0]));
     host.send(JSON.stringify({ type: 'HOST_SCREEN_CMD', cmd: 'joinqr', value: true }));
     await sleep(200);
     const on = joins.at(-1);
@@ -695,13 +696,11 @@ check('未認證連線無法發布任務', missionStates.length === 0, `收到 $
     screen.off('message', onJoin);
   }
 
-  // 音效：預設開；主辦端可以關（講者在台上說話時要能一鍵靜音）
+  // 音效：固定開（主辦端的音效鈕 2026-12-07 拿掉了），舊的 sound 指令送來也不理
   check('大螢幕音效預設開啟', settings[0]?.sound === true, JSON.stringify(settings[0]));
   host.send(JSON.stringify({ type: 'HOST_SCREEN_CMD', cmd: 'sound', value: false }));
   await sleep(200);
-  check('主辦端可以關掉大螢幕音效', settings.at(-1)?.sound === false, JSON.stringify(settings.at(-1)));
-  host.send(JSON.stringify({ type: 'HOST_SCREEN_CMD', cmd: 'sound', value: true }));
-  await sleep(100);
+  check('大螢幕音效固定開，舊的關音效指令不生效', settings.at(-1)?.sound === true, JSON.stringify(settings.at(-1)));
 
   // 配分：主持人可以在節目單頁改，改的是之後的規則
   {
