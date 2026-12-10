@@ -235,7 +235,8 @@ const autohost = new AutoHost({
   // 任務是不限時發的（倒數由自動主持自己算），結束前送一次，手機與大螢幕各自從這一刻數
   countdown: ({ id, title, ms }) => blastAll(EV.MISSION_COUNTDOWN, { id, title, ms }),
 });
-if (snapshot?.autohost?.enabled === true) autohost.setEnabled(true);
+// 連同「正在跑哪一項、跑了多久」一起接回，見 AutoHost.snapshot
+autohost.restore(snapshot?.autohost);
 
 /**
  * 活動名稱，取代大螢幕左上角的場景名。null 代表還沒設定 ——
@@ -395,7 +396,7 @@ const snapshotData = () => ({
   // NPC：設定與選了哪些外型（null = 自動用最新的幾個）。外型本身是磁碟上的貼圖，不存
   npc: { settings: npcs.settings, library: npcLibraryIds },
   // 自動主持的開關：專展中途伺服器重開，要自己接著主持（跟 NPC 一樣是整台機器的，切換活動不換）
-  autohost: { enabled: autohost.enabled },
+  autohost: autohost.snapshot(),
   // 預設題目不存：之後改版預設題目時，沒改過的活動才會跟著用新版
   personaQuiz: personaQuiz === DEFAULT_PERSONA_QUIZ ? null : personaQuiz,
   bingoFacts: bingoFactsCustom,
@@ -3727,6 +3728,9 @@ const requestCompose = (characters, backdrop, { photoBase = localPhotoBase() } =
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
       catch { resolve({ ok: false, error: 'bad_response' }); }
     });
+    // 回傳到一半生成服務斷線：只有 aborted＋close。不收尾的話 photoInFlight 永遠是 true，
+    // 之後每次拍合照都回「合照進行中」、也切換不了活動，只能重開伺服器（2026-12-10）
+    res.on('close', () => { if (!res.complete) resolve({ ok: false, error: 'vision_service_unavailable' }); });
   });
   up.on('timeout', () => { up.destroy(); resolve({ ok: false, error: 'compose_timeout' }); });
   up.on('error', () => resolve({ ok: false, error: 'vision_service_unavailable' }));

@@ -1425,7 +1425,11 @@ async function submitScanImage(image, source, issue = null) {
   const takeOver = doneSeen
     .then(() => new Promise((r) => setTimeout(r, 4000)))
     .then(() => takeScanResult(ticket))
-    .then((b) => b ?? new Promise(() => {}));
+    // 領的那一下剛好網路抖動（回 null）：結果其實還在伺服器上。原本這裡直接永遠等原本那條
+    // /api/generate —— 可是走到這一步，正是因為那條多半已經斷了，於是卡在 92%（2026-12-10）。
+    // 改用號碼牌繼續等；伺服器真的不認得這張號碼牌了，才退回等原本那條
+    .then((b) => b ?? recoverScanResult(ticket, (q) => { if (!aborter.signal.aborted) progress.setQueue(q); })
+      .then((r) => (r && r.error !== 'ticket_lost' ? r : new Promise(() => {}))));
 
   let body;
   try {
