@@ -136,7 +136,7 @@ const exact = {
   '待會可以找人交換編號配對，先想好要找誰。': "Soon you'll pair up by swapping codes — think about who to find.",
   '問問身邊的人，他的角色被生成成什麼樣子。': 'Ask people nearby what their character turned out like.',
   '排隊中，下一個就是你': "In line — you're next",
-  '照片的顏色已經幫你套上了，挑髮型和衣服就好': 'Colors from your photo are applied — just pick a hairstyle and outfit',
+  '挑一個男生或女生，再換成自己的髮型和衣服': 'Pick a boy or a girl, then change the hair and clothes to look like you',
 
   // ── 換裝（自訂角色）───────────────────────────────────
   '幫自己換裝': 'Customize your character',
