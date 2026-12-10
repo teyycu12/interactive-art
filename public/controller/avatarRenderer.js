@@ -254,6 +254,9 @@ export class AvatarRenderer {
     removeEventListener('resize', this._resize);
     if (this._frame) cancelAnimationFrame(this._frame);
     this._frame = null;
+    // 重新進場會建新的 renderer：舊的 observer 不斷開，就一直盯著搖桿區重算
+    this._anchorObserver?.disconnect();
+    this._anchorObserver = null;
   }
 
   _resize() {
@@ -283,10 +286,10 @@ export class AvatarRenderer {
     this.lastAt = now;
     this.time += dt;
 
+    // 先排下一幀再畫：某一幀丟例外時畫面只少一幀，不會整個凍住（大螢幕 drawFrame 同一做法）
+    this._frame = requestAnimationFrame(this._tick);
     this._update(dt, now);
     this._draw();
-
-    this._frame = requestAnimationFrame(this._tick);
   }
 
   _update(dt, now) {

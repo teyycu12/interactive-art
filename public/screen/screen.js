@@ -258,6 +258,7 @@ function connect() {
   ws.addEventListener('open', () => {
     screenReconnectDelay = 1000;
     setOffline(false);
+    resetLiveActivities();
     ws.send(JSON.stringify({ type: EV.SCREEN_HELLO, preview: PREVIEW }));
     helloAt = Date.now();
   });
@@ -1566,6 +1567,25 @@ function showReveal(msg) {
 
   // 答對的角色在場上擴散光環：把手機上的答對，變成大螢幕上看得見的事
   for (const id of msg.correctIds ?? []) pulse.set(id, performance.now());
+}
+
+/**
+ * 重連（最常見是伺服器重開）時先收掉所有「進行中」的活動畫面。
+ *
+ * 斷線期間錯過的 QUIZ_ENDED／BINGO_ENDED／MISSION 結束不會再送一次，SCREEN_HELLO
+ * 只補送還在進行的部分 —— 不先清掉，已經結束的問答、任務列、集合圈、解碼鑰匙會一直
+ * 投影在牆上到下一輪（2026-12-10）。還在進行的，伺服器接著補送，畫面馬上回來。
+ *
+ * 已收題的文字雲刻意不收：伺服器不會補送它，主持人可能正指著它問「誰寫了這個？」，
+ * 網路晃一下就消失比較糟；它本來就有 5 分鐘的保險會自己收。
+ */
+function resetLiveActivities() {
+  if (quiz) hideQuiz();
+  if (bingoShown) showBingo(null);
+  if (missionsShown.size) closeMissionShown(null);
+  gatherStates.clear();
+  if (decodeStates.size) { decodeStates.clear(); rebuildDecodeKeys(); }
+  if (!wcEl.hidden && !wcEl.classList.contains('closed')) wcEl.hidden = true;
 }
 
 function hideQuiz() {
