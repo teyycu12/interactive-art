@@ -225,7 +225,7 @@ if key.startswith("sk-or-"):
             ok(f"連到 OpenRouter 一來一回 {rtt:.0f} ms")
         else:
             warn(f"連到 OpenRouter 一來一回 {rtt:.0f} ms（主機約 150–400 ms）：網路慢，"
-                 "生成每次要上傳約 1.4 MB，會被拖更久。換手機熱點試試，若明顯變快就是網路的問題")
+                 "生成每次要上傳約 0.4 MB，會被拖更久。換手機熱點試試，若明顯變快就是網路的問題")
 
 db_path = ROOT / "backend" / "logs" / "generation_history.sqlite3"
 if not db_path.is_file():
