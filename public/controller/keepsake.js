@@ -37,43 +37,8 @@ const PX = 'Silkscreen, monospace';
 /** 圖鑑最多幾格（含「+N」那格） */
 const CAP = 12;
 
-/**
- * 像素小圖。每個字元一格：k 墨線、w 白，其餘字母查 colors；'.' 透明。
- * 手工點的，不用 emoji —— 彩色 emoji 經過像素字的二值化會糊成一團（第一版的人格欄就是）。
- */
-const SPRITES = {
-  // 怎麼認識的（shared/encounters.js 的 id）：互動紀錄每一行最前面，旁邊有文字說明。
-  // 曾經只畫在名牌上，看卡的人不知道杯子、手掌代表什麼，只是讓名牌變擠
-  pair: { colors: { f: '#E8475F' }, rows: ['.kk.kk.', 'kffkffk', 'kfffffk', 'kfffffk', '.kfffk.', '..kfk..', '...k...'] },
-  wave: { colors: { f: '#F5C79A' }, rows: ['..k.k.k.', '.kfkfkfk', '.kfkfkfk', 'kkfffffk', 'kfkffffk', '.kffffk.', '..kkkk..'] },
-  cheers: { colors: { f: '#F2B53A' }, rows: ['kkkkk..', 'kwwwkk.', 'kfffk.k', 'kfffk.k', 'kfffkk.', 'kfffk..', '.kkk...'] },
-  message: { colors: {}, rows: ['.kkkkk.', 'kwwwwwk', 'kwkwkwk', 'kwwwwwk', '.kkkkk.', '.kk....', '.k.....'] },
-  topic: { colors: { f: '#9FD4F5' }, rows: ['.kkkkk.', 'kfffffk', 'kfkfkfk', 'kfffffk', '.kkkkk.', '....kk.', '.....k.'] },
-  decode: { colors: { f: '#F2B53A' }, rows: ['.kkk...', 'kfffk..', 'kf.fkkk', 'kfffkfk', '.kkk.k.', '.......', '.......'] },
-  assist: { colors: { f: '#FF7A2F' }, rows: ['..kkk..', '.kfkfk.', 'kffkffk', 'kkkkkkk', 'kffkffk', '.kfkfk.', '..kkk..'] },
-  harvest: { colors: { f: '#C08A4A' }, rows: ['..kkk..', '.k...k.', 'kkkkkkk', 'kfkfkfk', 'kfkfkfk', 'kfkfkfk', '.kkkkk.'] },
-  bingo: { colors: { f: '#F2B53A' }, rows: ['...k...', '..kfk..', 'kkkfkkk', 'kfffffk', '.kfffk.', 'kfkkkfk', 'kk...kk'] },
-  // 人格動物（shared/persona.js 的 id）：互動紀錄標題右邊
-  tiger: { colors: { f: '#FF8A2F', p: '#F4A3B5' }, rows: ['..kk...kk..', '.kffk.kffk.', '.kfkfkfkfk.', 'kffffkffffk', 'kfkffffkffk', 'kkffffffffk', 'kffwwwwwffk', '.kfwwpwwfk.', '..kfwwwfk..', '...kkkkk...'] },
-  koala: { colors: { f: '#A3ABB5', p: '#F4B6C2' }, rows: ['.kkk...kkk.', 'kpppk.kpppk', 'kppfkkkfppk', '.kfffffffk.', 'kffkfffkffk', 'kfffkkkfffk', 'kffkkkkkffk', '.kffkkkffk.', '..kfffffk..', '...kkkkk...'] },
-  owl: { colors: { f: '#8A5A3C', y: '#F2B53A' }, rows: ['k.........k', 'kk.kkkkk.kk', 'kfkfffffkfk', 'kwwwfffwwwk', 'kwkwfffwkwk', 'kwwwfyfwwwk', '.kfffyfffk.', '.kffffffk..', '..kfffffk..', '...kkkkk...'] },
-  peacock: { colors: { f: '#1FA89A', c: '#2F5BD8', y: '#F2B53A' }, rows: ['.c.c.c.....', '.k.k.k.....', '..kkkk.....', '.kffffk....', 'kfwkffk....', 'kfwwffyyk..', 'kffffffkk..', '.kfffffk...', '.kfcfcfk...', '.kkkkkkk...'] },
-  chameleon: { colors: { f: '#5DBB3A', y: '#F2D13A' }, rows: ['..kkkkk....', '.kfffffk...', 'kffkkkffk..', 'kfkyykfffk.', 'kfkykkffffk', 'kffkkkffffk', '.kffffffffk', '..kfffkkkk.', '..kfk.kfk..', '..kk...kk..'] },
-};
-
-/** 畫一張像素小圖，u 是一格的大小。回傳寬度 */
-function drawSprite(g, id, x, y, u) {
-  const sp = SPRITES[id];
-  if (!sp) return 0;
-  const colors = { k: C.navy, w: '#FBF4EC', ...sp.colors };
-  sp.rows.forEach((row, r) => [...row].forEach((ch, col) => {
-    const color = colors[ch];
-    if (!color) return;
-    g.fillStyle = color;
-    g.fillRect(x + col * u, y + r * u, u, u);
-  }));
-  return sp.rows[0].length * u;
-}
+/** 系統內建的彩色 emoji 字型（人格動物用）。emoji 不吃 fillStyle，照字型本身的顏色畫 */
+const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 /** Silkscreen（英數像素字，由 node_modules 直出）。載不到就退回系統字，卡照樣做得出來 */
 let fontReady = null;
@@ -355,7 +320,7 @@ function drawStatus(g, { name, mine, persona, named, minutes }) {
   let chip = '';
   if (persona) {
     chip = `${persona.name}・${persona.style}`;
-    chipW = textWidth(g, chip, { size: 11, weight: 700 }) + 14 * S + (SPRITES[persona.id] ? 44 + 3 * S : 0);
+    chipW = textWidth(g, chip, { size: 11, weight: 700 }) + 14 * S + (persona.emoji ? 16 * S : 0);
   }
   const nw = text(g, name, rx, nameY, { size: 22, weight: 900, color: C.paper, maxW: Math.max(60 * S, rw - chipW - 8 * S) });
   if (persona) {
@@ -366,8 +331,16 @@ function drawStatus(g, { name, mine, persona, named, minutes }) {
     g.fillStyle = C.lilac;
     g.fillRect(cx, cy, cw, ch);
     let tx = cx + 7 * S;
-    // 人格動物：10 格高的像素小圖，一格 4px（40px 高，標籤 57px 高）
-    if (SPRITES[persona.id]) tx += drawSprite(g, persona.id, tx, cy + Math.round((ch - 40) / 2), 4) + 3 * S;
+    // 人格動物：用手機內建的 emoji（🐨🐯🦉🦚🦎，shared/persona.js 的 emoji），2026-12-10 換掉手點的像素小圖。
+    // 以前不用 emoji 是因為像素字的二值化會把它糊掉；現在卡上的字是向量字，emoji 照原樣畫得清楚
+    if (persona.emoji) {
+      g.font = `${12 * S}px ${EMOJI}`;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = C.navy;
+      g.fillText(persona.emoji, tx, cy + ch / 2 + S);
+      tx += 16 * S;
+    }
     text(g, chip, tx, cy + 14 * S, { size: 11, weight: 700, color: C.navy, maxW: cx + cw - 7 * S - tx });
   }
 
