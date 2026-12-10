@@ -181,6 +181,37 @@ def correction_for_validation(validation: Dict[str, Any]) -> str:
     return " ".join(instructions)
 
 
+# 參與者在確認頁回報「角色怪怪的」時選的原因 → 重畫時的修正指令。
+# 鍵與 public/controller/index.html 的 data-issue 必須一致（test/redraw.test.mjs 擋著）。
+# 指令不可以放手機送來的文字：那會直接進 prompt。
+REDRAW_CORRECTIONS = {
+    "body": (
+        "The previous drawing made the body too wide. Draw a visibly trimmer torso, "
+        "arms and legs on the same short big-headed figure; do not make it taller."
+    ),
+    "face": (
+        "The previous drawing did not look like the person. Look again at the face in "
+        "the source photo: match the hairstyle, hair length and colour, fringe, skin "
+        "tone, eyebrows, glasses and facial hair exactly."
+    ),
+    "outfit": (
+        "The previous drawing got the outfit wrong. Look again at the source photo: match "
+        "every garment's type, length, colour and pattern, the shoes and the accessories "
+        "exactly, and add nothing that is not worn in the photo."
+    ),
+    "broken": (
+        "The previous drawing had broken anatomy or stray marks. Draw one head, two arms, "
+        "two hands, two legs and two shoes, all complete, attached and separate from each "
+        "other, with nothing else in the image."
+    ),
+}
+
+
+def correction_for_issue(issue: Any) -> str:
+    """參與者回報的原因 → 修正指令；沒有回報或不認得的原因回空字串。"""
+    return REDRAW_CORRECTIONS.get(issue, "") if isinstance(issue, str) else ""
+
+
 def guidance_for_validation(validation: Dict[str, Any]) -> str:
     """Return a concise user-facing retake reason for hard failures."""
     errors = set(validation.get("errors") or [])

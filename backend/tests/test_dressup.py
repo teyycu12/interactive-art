@@ -504,3 +504,26 @@ def test_skin_outline_follows_skin_tone():
         edge = float(dressup._luma(rgb)[line].mean())
         skin_l = float(dressup._luma(dressup._hex(skin)))
         assert edge < skin_l, f"{skin} 的輪廓（亮度 {edge:.0f}）沒有比膚色（{skin_l:.0f}）深"
+
+
+def test_cape_never_covers_the_backpack():
+    """配件照點選順序疊，但披風永遠墊底：先選背包再選披風，背包不能消失。"""
+    for base in ("male", "female"):
+        a = dressup.compose({"acc": ["acc_backpack", "acc_cape"]}, base_id=base)
+        b = dressup.compose({"acc": ["acc_cape", "acc_backpack"]}, base_id=base)
+        assert a.tobytes() == b.tobytes()
+
+
+def test_preview_frame_fits_every_hair_and_accessory():
+    """換裝預覽的取景框上緣不能切到任何髮型或配件（髮髻、毛帽的毛球最高）。"""
+    manifest = dressup.load_manifest()
+    for base in ("male", "female"):
+        x0, y0, x1, y1 = dressup.preview_frame(base)
+        for part in manifest["parts"]:
+            if part["category"] not in ("hair", "acc") or not dressup._usable(part, base):
+                continue
+            sel = {"acc": [part["id"]]} if part["category"] == "acc" else {"hair": part["id"]}
+            img, _ = dressup.compose_front(sel, base_id=base)
+            rgb = np.asarray(img)[:, x0:x1]
+            drawn = np.nonzero((rgb.min(axis=2) < 235).any(axis=1))[0]
+            assert drawn[0] > y0, f"{base} {part['id']} 的頂端被取景框切掉"

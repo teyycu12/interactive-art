@@ -2098,6 +2098,16 @@ body:has(#greet-invite:not([hidden])):has(#bingo-offer:not([hidden])) .toast { t
 /* 生成完成頁的「改用換裝」：次要動作，放在兩顆主按鈕下面 */
 .du-from-scan { display: block; margin: 10px auto 0; min-height: 44px; font-size: 14px; }
 
+/* 生成完成頁的「角色怪怪的」：平常只有一顆按鈕，點開才列原因 */
+.redraw { display: flex; flex-direction: column; gap: 8px; }
+.redraw-issues { display: flex; flex-direction: column; gap: 8px; }
+.redraw-issues[hidden] { display: none; }
+.redraw-issues .hint { margin: 0; font-size: 14px; }
+/* 選原因時收起其他按鈕：黏在底部的進場列會蓋住下面兩個原因 */
+.scan-panel.is-redraw > :not(h1):not(.redraw) { display: none; }
+/* 兩欄：四個原因在窄手機上不會擠成一排 */
+.redraw-issues .style-opt { flex: 1 1 40%; min-height: 44px; color: var(--ink); }
+
 /* ── 表情選單：從「表情」鍵往左上展開的小面板，不是覆蓋層 ── */
 .emote-palette {
   position: fixed; z-index: 96;
