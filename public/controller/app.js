@@ -334,6 +334,16 @@ let scanStream = null;
 let pendingScanConfig = null;
 /** 這張待確認的外觀是拍的還是從圖庫選的（'camera'|'upload'），按下「進場」時變成 entryRoute */
 let pendingScanSource = 'camera';
+/** 每個人最多重畫幾次，重拍不會補回來（進場後才重新計）。每次都是一次付費生圖，
+ *  也佔一個排隊名額：人多的時候，重畫的人會擠到還沒拿到角色的人 */
+const MAX_REDRAWS = 1;
+let redrawsLeft = MAX_REDRAWS;
+/** 最近送去生成的照片（只留在這支手機的記憶體裡）：重畫用同一張。進場後就清掉 */
+let lastScan = null;
+/** 畫面上選中的角色，與另外那一個（{nth, config, source, shot}，nth 是第幾次畫的）。
+ *  重畫可能更糟，兩個都留著讓本人挑 */
+let currentDraw = null;
+let previousDraw = null;
 
 /**
  * 切換掃描畫面的階段。
@@ -1110,6 +1120,7 @@ async function updateFlipAvailability() {
 async function openCamera() {
   stopScanStream();
   pendingScanConfig = null;
+  currentDraw = previousDraw = lastScan = null;
   $('#scan-result').hidden = true;
   $('#scan-video').hidden = false;
   $('#btn-capture').disabled = false;
@@ -1394,8 +1405,16 @@ async function recoverScanResult(ticket, onQueue) {
 }
 
 /** 送出照片並走完生成流程。相機與上傳共用。 */
-/** @param {'camera'|'upload'} source 拍的還是從圖庫選的：主辦端「角色來源」與生成紀錄要分開算 */
-async function submitScanImage(image, source) {
+/** @param {'camera'|'upload'} source 拍的還是從圖庫選的：主辦端「角色來源」與生成紀錄要分開算
+ *  @param {string|null} issue 重畫的原因（見 redrawCharacter）；第一次生成是 null */
+async function submitScanImage(image, source, issue = null) {
+  if (!issue) currentDraw = null;
+  lastScan = { image, source };
+  // 重畫前的角色。重畫失敗就放回來，不能讓人連原本那個都沒了
+  previousDraw = currentDraw;
+  currentDraw = null;
+  pendingScanConfig = null;
+  $('.scan-stage')?.classList.remove('is-pixel');
   // 凍結送出的那張照片留在取景框裡 —— 等待的 25 秒有東西可看，
   // 也讓人知道系統正在處理的是哪一張。
   $('#scan-video').hidden = true;
@@ -1430,7 +1449,7 @@ async function submitScanImage(image, source) {
         // sessionId：取景期間跨影格量到的身高比快門那一瞬間的單張估計可信，
         // 後端會優先採用它。相簿上傳沒有取景階段，因此是 null。
         // styleId：選單沒載入時是 null，後端會退回活動層級的預設風格。
-        body: JSON.stringify({ image, sessionId: previewSessionId, styleId: selectedStyleId, source }),
+        body: JSON.stringify({ image, sessionId: previewSessionId, styleId: selectedStyleId, source, ...(issue && { issue }) }),
         signal: aborter.signal,
       }).then((res) => res.json()),
       takeOver,
@@ -1444,6 +1463,17 @@ async function submitScanImage(image, source) {
   aborter.abort();
 
   stopProgress();
+  // 只有真的畫了（付了錢）才扣次數；排隊滿了、連不上不算
+  if (issue && (body?.ok || body?.error === 'validation_failed')) redrawsLeft -= 1;
+  if (!body?.ok && previousDraw) {
+    const keep = previousDraw;
+    previousDraw = null;
+    showToast(redrawsLeft > 0
+      ? '重畫沒成功，先留著剛剛那個，等一下可以再試。'
+      : '重畫沒成功，幫你留著原本的角色。', 4500);
+    showDraw(keep);
+    return;
+  }
   if (!body) {
     showScanFailure('生成服務連不上。');
     return;
@@ -1458,6 +1488,12 @@ async function submitScanImage(image, source) {
       stopPersonaDuringScan();
       if (await goDressup({ message: '生成暫時不能用，先幫自己換裝吧！' })) return;
     }
+    // 照片沒問題，是 AI 把角色畫壞了（少一隻腳、背景沒去乾淨）：同一張照片再畫一次就好
+    if (body?.error === 'validation_failed' && redrawsLeft > 0) {
+      showScanFailure('這次的角色畫壞了。', '可以用同一張照片再畫一次；還是不行的話，重拍一張全身、光線夠亮的。',
+        { canRedraw: true });
+      return;
+    }
     const known = SCAN_ERRORS[body?.error];
     showScanFailure(
       known ?? '這張照片沒能生成角色。',
@@ -1470,19 +1506,30 @@ async function submitScanImage(image, source) {
 
   // 生成完成不直接進場：讓本人看過再決定。
   // 「數位轉譯成什麼樣子」正是這件作品的核心體驗，跳過等於白等 25 秒。
-  pendingScanSource = source;
-  pendingScanConfig = {
-    source: 'CV', textures: body.textures, fallbackColors: body.fallbackColors,
-    ...(body.pixelParts && { pixelParts: body.pixelParts }),
-    // 身上的衣服顏色清單：賓果與顏色任務的判定依據（shared/colorFamily.js）
-    ...(Array.isArray(body.outfitColors) && { outfitColors: body.outfitColors }),
-  };
   // previewPng 優先：確認頁把角色放進 74vh 的直式框，手機 dpr=3 時顯示高度
   // 接近 2000 實際像素，而 fullPng 是為場上渲染縮過的貼圖（1024），
   // 在這裡會被放大近兩倍。previewPng 是模型輸出的原始尺寸，專供這一頁。
   // 舊版伺服器沒有這個欄位，因此保留 fullPng 作為後備。
-  const shot = body.previewPng || body.fullPng;
-  if (shot) $('#scan-result').src = shot;
+  showDraw({
+    nth: previousDraw ? 2 : 1,
+    source,
+    shot: body.previewPng || body.fullPng,
+    config: {
+      source: 'CV', textures: body.textures, fallbackColors: body.fallbackColors,
+      ...(body.pixelParts && { pixelParts: body.pixelParts }),
+      // 身上的衣服顏色清單：賓果與顏色任務的判定依據（shared/colorFamily.js）
+      ...(Array.isArray(body.outfitColors) && { outfitColors: body.outfitColors }),
+    },
+  });
+}
+
+/** 把一個畫好的角色放到確認頁（剛生成的、重畫失敗放回來的、挑了另一個的） */
+function showDraw(draw) {
+  currentDraw = draw;
+  pendingScanSource = draw.source;
+  pendingScanConfig = draw.config;
+  $('.scan-stage')?.classList.remove('is-pixel');
+  if (draw.shot) $('#scan-result').src = draw.shot;
   // 接著換成場上實際的樣子（兩頭身的像素角色）：確認的應該是等一下
   // 出現在大螢幕上的那個角色，而不是轉換前的原圖
   const confirming = pendingScanConfig;
@@ -1491,7 +1538,36 @@ async function submitScanImage(image, source) {
     $('#scan-result').src = c.toDataURL();
     $('.scan-stage')?.classList.add('is-pixel');
   });
+  renderRedraw();
   showScanDone();
+}
+
+/** 確認頁的重畫區塊：還沒重畫是「重新畫」，重畫過就換成「第一次／第二次」二選一 */
+function renderRedraw() {
+  const canRedraw = redrawsLeft > 0 && !!lastScan;
+  $('#btn-redraw').hidden = !canRedraw;
+  openRedrawIssues(false);
+  $('#redraw-pick').hidden = !previousDraw;
+  for (const btn of document.querySelectorAll('#redraw-pick [data-nth]')) {
+    const on = Number(btn.dataset.nth) === currentDraw?.nth;
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-checked', String(on));
+  }
+  $('#redraw').hidden = !canRedraw && !previousDraw;
+}
+
+/** 開關「哪裡怪」的選單。開著時確認頁只留這一塊 */
+function openRedrawIssues(open) {
+  $('#redraw-issues').hidden = !open;
+  $('#btn-redraw').textContent = open ? '算了，不重畫' : '角色怪怪的？重新畫';
+  $('#btn-redraw').setAttribute('aria-expanded', String(open));
+  $('#redraw').closest('.scan-panel').classList.toggle('is-redraw', open);
+}
+
+/** 用同一張照片重畫。issue 是哪裡怪，後端換成修正指令（avatar_quality.REDRAW_CORRECTIONS） */
+function redrawCharacter(issue) {
+  if (!lastScan || redrawsLeft <= 0) return;
+  submitScanImage(lastScan.image, lastScan.source, issue);
 }
 
 /**
@@ -1514,6 +1590,7 @@ function showScanFailure(message, hint = '', opts = {}) {
   const retryBtn = $('#btn-retry');
   retryBtn.textContent = opts.retryLabel ?? '重拍一次';
   retryBtn.hidden = !!opts.noRetry;
+  $('#btn-redraw-failed').hidden = !opts.canRedraw;
   showScanPhase('failed');
 }
 
@@ -1655,6 +1732,8 @@ $('#btn-accept').addEventListener('click', () => {
   config = pendingScanConfig;
   pendingScanConfig = null;
   entryRoute = pendingScanSource;
+  currentDraw = previousDraw = lastScan = null;   // 進場了，照片不留在手機裡
+  redrawsLeft = MAX_REDRAWS;
   // 與換裝路徑一致：存下外觀後由 enterStage 統一處理進場
   // （縮圖、搖桿初始化、舊 socket 清理都在那裡）
   try {
@@ -1664,6 +1743,20 @@ $('#btn-accept').addEventListener('click', () => {
   enterStage();
 });
 $('#btn-retake').addEventListener('click', () => openCamera());
+// 角色怪怪的：先問哪裡怪，再用同一張照片重畫
+$('#btn-redraw').addEventListener('click', () => openRedrawIssues($('#redraw-issues').hidden));
+for (const btn of document.querySelectorAll('#redraw-issues [data-issue]')) {
+  btn.addEventListener('click', () => redrawCharacter(btn.dataset.issue));
+}
+$('#btn-redraw-failed').addEventListener('click', () => redrawCharacter('broken'));
+for (const btn of document.querySelectorAll('#redraw-pick [data-nth]')) {
+  btn.addEventListener('click', () => {
+    const other = previousDraw;
+    if (other?.nth !== Number(btn.dataset.nth)) return;   // 已經選著這一個
+    previousDraw = currentDraw;   // 兩個都留著，可以來回比
+    showDraw(other);
+  });
+}
 // 生成的角色不像：改用換裝，照片量到的顏色當起點（openDressup 讀 lastFallbackColors）。
 // 已經答過的進場問卷不會再問（askPersonaThen 看的是作答紀錄，不是走哪條路）
 $('#btn-scan-to-dressup').addEventListener('click', async () => {

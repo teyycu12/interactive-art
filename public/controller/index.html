@@ -157,7 +157,30 @@
           <h1>這是 <span class="who-name" id="done-name" data-no-i18n></span>的角色</h1>
           <!-- 問卷的結果：答完不另外停一頁，直接帶到這裡 -->
           <p class="pq-done" id="done-persona" hidden></p>
-          <p class="lede">確認後就會出現在大螢幕上，不滿意可以重拍一次。</p>
+          <p class="lede">確認後就會出現在大螢幕上。</p>
+          <!-- 角色怪怪的：用同一張照片重畫，不必重拍（app.js 的 redrawCharacter）。
+               data-issue 要與 backend/avatar_quality.py 的 REDRAW_CORRECTIONS 一致 -->
+          <div class="redraw" id="redraw">
+            <button class="btn-ghost" id="btn-redraw" type="button"
+                    aria-expanded="false" aria-controls="redraw-issues">角色怪怪的？重新畫</button>
+            <div class="redraw-issues" id="redraw-issues" hidden>
+              <p class="hint">哪裡怪？點一個就會用同一張照片重畫。只能重畫一次。</p>
+              <div class="style-pick-options" role="group" aria-label="角色哪裡怪">
+                <button type="button" class="style-opt" data-issue="body">身體太胖</button>
+                <button type="button" class="style-opt" data-issue="face">臉或頭髮不像</button>
+                <button type="button" class="style-opt" data-issue="outfit">衣服不對</button>
+                <button type="button" class="style-opt" data-issue="broken">手腳或畫面怪怪的</button>
+              </div>
+            </div>
+            <!-- 重畫過才出現：新的不一定比較好，兩個都留著挑 -->
+            <div class="redraw-issues" id="redraw-pick" hidden>
+              <p class="hint">挑一個喜歡的進場</p>
+              <div class="style-pick-options" role="radiogroup" aria-label="要用哪一個角色">
+                <button type="button" class="style-opt" role="radio" data-nth="1">第一次畫的</button>
+                <button type="button" class="style-opt" role="radio" data-nth="2">第二次畫的</button>
+              </div>
+            </div>
+          </div>
           <div class="foot foot-main">
             <button class="btn-primary" id="btn-accept">就是他，進場</button>
             <button class="btn-ghost" id="btn-retake">重拍一次</button>
@@ -178,6 +201,8 @@
             <button class="btn-ghost" id="btn-upload-alt">從相簿選</button>
           </div>
           <div class="foot">
+            <!-- 系統自己驗出角色畫壞了才出現：照片沒問題，不必重拍 -->
+            <button class="btn-ghost" id="btn-redraw-failed" hidden>再畫一次</button>
             <button class="btn-ghost" id="btn-dressup">不拍了，自己換裝</button>
           </div>
         </div>

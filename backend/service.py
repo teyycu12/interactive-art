@@ -85,6 +85,7 @@ except Exception as _e:  # 最常見：OPENAI_API_KEY 未設定
 try:
     from avatar_quality import (
         add_transparent_margin,
+        correction_for_issue,
         correction_for_validation,
         guidance_for_validation,
         validate_avatar_png,
@@ -92,6 +93,7 @@ try:
 except Exception as _e:
     _degraded("avatar_quality（生成結果驗證）", _e)
     add_transparent_margin = lambda png, **k: png
+    correction_for_issue = lambda i: ""
     correction_for_validation = lambda v: ""
     guidance_for_validation = lambda v: ""
     validate_avatar_png = lambda *a, **k: {"passed": True, "errors": [], "warnings": []}
@@ -353,6 +355,19 @@ def _imagegen_with_backup(args: tuple, deadline: float) -> Dict[str, Any]:
         return second
     # 兩個都不行：回主模型的錯誤碼 —— 手機上的說明、熔斷原因都是照主模型寫的
     return out
+
+
+def _slim_views(out: Dict[str, Any]) -> None:
+    """參與者回報「身體太胖」的重畫：三面再收窄一階。不成功就用原本的，不值得讓重畫失敗。"""
+    try:
+        from turnaround import TORSO_SLIM, fit_base_body
+        views = {"front": out["body_png"]}
+        views.update({p: out[f"{p}_png"] for p in VIEW_PARTS if out.get(f"{p}_png")})
+        fitted, _ = fit_base_body(views, torso_max=TORSO_SLIM)
+        out["body_png"] = fitted.pop("front")
+        out.update({f"{part}_png": png for part, png in fitted.items()})
+    except Exception as e:
+        print(f"[vision] 重畫收窄失敗：{e!r}", file=sys.stderr)
 
 
 def _vlm_result(future, label: str) -> Dict[str, Any]:
@@ -676,6 +691,9 @@ def _generate():
     # 現場的原則是掃描失敗一律降級，不擋人進場。
     style_id = resolve_style_id(payload.get("styleId"))
     # 拍照還是從圖庫選的：手機會帶 source；沒帶的舊版手機當成拍照
+    # 參與者看過角色覺得怪、要求用同一張照片重畫：帶著原因（avatar_quality.REDRAW_CORRECTIONS）
+    issue = payload.get("issue")
+    issue_note = correction_for_issue(issue)
     source_type = "upload" if payload.get("source") == "upload" else "camera"
     _history_call(start_run, request_id, mode="full_character", style_id=style_id,
                   source_type=source_type, experiment_id=session_name())
@@ -735,6 +753,8 @@ def _generate():
         )
         if isinstance(out, dict) and out.get("body_png"):
             out = dict(out)
+            if issue_note and issue == "body" and getattr(get_style(style_id), "turnaround", False):
+                _slim_views(out)
             out["body_png"] = add_transparent_margin(out["body_png"])
             for part in VIEW_PARTS:
                 if out.get(f"{part}_png"):
@@ -763,7 +783,7 @@ def _generate():
         max_retries = 0
 
     retries = 0
-    gen = _attempt(None)
+    gen = _attempt(issue_note or None)
     validation = _validate(gen)
     _history_call(record_attempt, request_id, phase="full_character",
                   attempt_index=0, result=gen, validation=validation)
@@ -773,7 +793,7 @@ def _generate():
         # 重生時帶上修正指令 —— 缺腿就要求雙腿雙腳完整，出框就要求置中留白。
         # 不帶指令的重試等於再擲一次同樣的骰子。
         retries = 1
-        gen = _attempt(correction_for_validation(validation))
+        gen = _attempt(" ".join(filter(None, [issue_note, correction_for_validation(validation)])))
         validation = _validate(gen)
         _history_call(record_attempt, request_id, phase="full_character",
                       attempt_index=1, result=gen, validation=validation)
@@ -820,6 +840,8 @@ def _generate():
         height_class=height_class, duration_ms=int((time.perf_counter() - started) * 1000.0),
         cv_ms=cv_ms, vlm_ms=vlm_ms, generation_ms=generation_ms, retry_count=retries,
         validation=validation, output_png=gen["body_png"],
+        # 帳本留下「這一張是因為什麼被要求重畫」，事後才知道哪一種問題最多
+        guidance=f"redraw:{issue}" if issue_note else None,
         height_ratio=height_ratio, height_measurement_valid=height_valid,
     )
     return jsonify(result)
