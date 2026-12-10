@@ -64,6 +64,16 @@ FRAME_MAX_RATIO = 0.15
 # 格線：細（開運算的方塊抹得掉）且直（有一段這麼長的水平或垂直連續前景）
 LINE_THICK_RATIO = 0.006   # 以圖高為單位，878px 高時約 5px；格線實測 1–2px
 LINE_LONG_RATIO = 0.12
+# 地平線：實測（2026-12-10，gemini-3.1-flash-image）模型在三個人腳下畫了一條 5px 粗、
+# 橫跨整張圖的黑線。上面的格線規則只擦比 k（768px 高時 5px）細的線，這條剛好一樣粗，
+# 被當成角色留下；人與人之間沒有空白欄，三視圖切成一個人，壓頭身比時整張圖被往中間
+# 擠成「頭身分家」，品質檢查判 too_wide。腳底那一段的長橫線另外用較粗的門檻擦，不動
+# 上面的格線門檻（整張圖都用粗門檻的話，角色身上的細描邊也會被當成線）。
+GROUND_ZONE = 0.8           # 只看圖的最下面這段（以圖高為單位）：腳在這裡，上衣、裙襬不在
+GROUND_THICK_RATIO = 0.016  # 比這細的長橫線才算地平線；768px 高時約 12px，鞋子都比它高
+# 要橫跨這麼寬（以圖寬為單位）才算。只有連起兩個人以上的線才會把三視圖黏成一個人；
+# 原本沿用格線的長度（圖高 12%，約 93px），側面的鞋子就有這麼長，鞋底描邊被擦出缺口
+GROUND_LONG_RATIO = 0.3
 
 
 def _frame_extent(dark: np.ndarray, axis: int) -> Tuple[int, int]:
@@ -112,6 +122,19 @@ def clean_sheet(img: PILImage.Image) -> PILImage.Image:
     arr[(erase > 0) & (solid == 0)] = 255
     # 格線在框裡留下的短刻度：落在框帶、又不屬於實心區塊的前景
     arr[band & (solid == 0) & (fg > 0)] = 255
+
+    # 地平線：腳底那段橫跨好幾個人的長橫線，比格線粗一些也擦。鞋子比門檻厚，
+    # 開運算後還在，鞋底正下方那一小截線跟著鞋子留下；人與人之間的那段被擦掉
+    fg = (arr.min(axis=2) < WHITE_THRESHOLD).astype(np.uint8)
+    zone = int(h * GROUND_ZONE)
+    t = max(k + 2, int(round(h * GROUND_THICK_RATIO)) | 1)
+    span = int(w * GROUND_LONG_RATIO) | 1
+    ground = cv2.morphologyEx(fg, cv2.MORPH_OPEN, np.ones((1, span), np.uint8))
+    ground[:zone] = 0
+    thick = cv2.morphologyEx(fg, cv2.MORPH_OPEN, np.ones((t, t), np.uint8))
+    # 只擦線本身；外擴的那一圈只洗反鋸齒的淡灰（不算前景的），貼著線的鞋底描邊不動
+    halo = cv2.dilate(ground, np.ones((3, 3), np.uint8)) & (1 - fg)
+    arr[((ground > 0) | (halo > 0)) & (thick == 0)] = 255
     return PILImage.fromarray(arr, "RGB")
 
 
