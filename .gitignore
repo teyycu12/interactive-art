@@ -86,3 +86,8 @@ docs/style_reference/2026q3_pixel_curated/dressup/_arms_preview.png
 
 # Node 套件（2026-10-24 曾誤把 worktree 的 node_modules 捷徑提交上去，覆蓋掉大家的套件資料夾）
 node_modules
+
+# 根目錄的海報、三折頁、成果報告等交付檔（自己留存，不進版控）
+/*.pdf
+/*.docx
+/*.pptx

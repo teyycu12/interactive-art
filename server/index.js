@@ -42,6 +42,7 @@ import { listHistoricalAvatars, withAssetOutfit } from './devAvatars.js';
 import { RateLimiter } from './ratelimit.js';
 import { certificateReport } from './certcheck.js';
 import { clientIp } from './clientIp.js';
+import { guarded } from './guarded.js';
 import { photoUrlBase, publicOrigin, savePhoto, requestOrigin, rankLanAddresses } from './photos.js';
 import { qrSvgDataUrl, joinUrlOf } from './joinQr.js';
 import { loadStarters } from './starters.js';
@@ -2832,7 +2833,8 @@ wss.on('connection', (ws, req) => {
     console.warn(`[ws] 連線錯誤（${ws.agentId ?? ws.role ?? '未登入'}）：${err.message}`);
   });
 
-  ws.on('message', (raw) => {
+  // 外面那層 guarded：任何一個處理分支丟例外，只丟掉這則訊息，不讓全場斷線（見 guarded.js）
+  ws.on('message', guarded((raw) => {
     // close() 只是開始關閉交握，已在緩衝區中的訊息仍會繼續觸發本事件。
     // 沒有這道防護，一次洪水攻擊會重複記錄數千筆 abuse 日誌。
     if (ws.closing) return;
@@ -3178,7 +3180,11 @@ wss.on('connection', (ws, req) => {
         handleHostMessage(ws, msg);
         break;
     }
-  });
+  }, (_err, [raw]) => {
+    let type = '?';
+    try { type = JSON.parse(raw)?.type ?? '?'; } catch { /* 已在上面忽略的壞 JSON 不會走到這 */ }
+    return `${type}（${ws.agentId ?? ws.role ?? '未登入'}）`;
+  }));
 
   ws.on('close', () => {
     if (ws.role === 'audience') {
