@@ -311,7 +311,7 @@ function commitName() {
 // 起始頁的第二條路：不想拍照的人直接換裝（跟拍照生成的角色同一種）
 $('#btn-start').addEventListener('click', async () => {
   if (!commitName()) return;
-  await goDressup({ fromStart: true });
+  await goDressup();
 });
 
 // ── 掃描生成 ──────────────────────────────────────────────
@@ -585,8 +585,6 @@ function renderDuPresets() {
 /** @type {{categories: object[], parts: object[], defaults: object}|null} */
 let duCatalog = null;
 let duState = null;
-/** 拍照失敗時後端量到的真實顏色（髮、膚、上衣、褲子），換裝頁拿來當起點 */
-let lastFallbackColors = null;
 
 async function loadDressupCatalog() {
   if (duCatalog) return duCatalog;
@@ -676,48 +674,37 @@ function duHidden() {
   return hidden;
 }
 
-/** fromStart：從起始頁直接來。拍照失敗才來的，用照片量到的顏色當起點 */
-function openDressup({ fromStart = false } = {}) {
+/**
+ * 不管從哪裡進來（起始頁、拍照失敗、生成掛了、嫌生成的不像），起點都是同一個標準樣子。
+ * 以前拍照失敗時會先套上照片量到的膚色、髮色、衣褲色：每張照片、每種光線量到的都不同，
+ * 量歪時還很怪，選男生／女生那頁的兩個角色每次都不一樣，看起來像隨機（2026-12-10 回饋）。
+ */
+function openDressup() {
   if (!duCatalog) return;
   stopScanStream();
-  const fb = (!fromStart && lastFallbackColors) || {};
-  const isHex = (c) => typeof c === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c);
   duState = {
     selection: Object.fromEntries(duCatalog.categories.map((c) => [c.id, c.multi ? [] : null])),
-    colors: {
-      ...duCatalog.defaults,
-      ...(isHex(fb.skin) && { skin: fb.skin }),
-      ...(isHex(fb.hair) && { hair: fb.hair }),
-      ...(isHex(fb.torso) && { top: fb.torso }),
-      ...(isHex(fb.legs) && { bottom: fb.legs }),
-      acc: {},
-    },
+    colors: { ...duCatalog.defaults, acc: {} },
     tab: 'hair',
     accFocus: null,
     base: duBases()[0].id,
   };
-  duState.initialColors = structuredClone(duState.colors);
   showScreen('dressup');
   // 素體不只一個：先選男生／女生，再換裝
   if (duBases().length > 1) { showDuPick(); return; }
   showDuEditor();
 }
 
-/**
- * 各素體的起始外觀：男女膚色都比素體原本的淺兩階，女生另外預設細眉。
- * 膚色只在「還是素體預設」時才換 —— 拍照量到的膚色是參與者自己的樣子，不蓋掉。
- */
+/** 各素體的起始外觀：男女膚色都比素體原本的淺兩階，女生另外預設細眉。 */
 const DU_BASE_START = {
   male: { skin: '#F4C08A' },                      // 比素體原本的膚色淺兩階（光譜停靠點）
   female: { brows: 'brows_thin', skin: '#FFD9B8' },
 };
 
-/** 進換裝頁時的顏色（預設值＋拍照量到的）；每次回到選男生／女生都從這裡重來 */
+/** 這個素體的起始顏色；每次回到選男生／女生都從這裡重來 */
 function duStartColors(baseId) {
-  const colors = structuredClone(duState.initialColors);
   const skin = DU_BASE_START[baseId]?.skin;
-  if (skin && colors.skin === duCatalog.defaults.skin) colors.skin = skin;
-  return colors;
+  return { ...structuredClone(duCatalog.defaults), acc: {}, ...(skin && { skin }) };
 }
 
 function duStartSelection(baseId) {
@@ -727,7 +714,7 @@ function duStartSelection(baseId) {
   return sel;
 }
 
-/** 先選素體：每張卡片就是那個素體的樣子（用照片量到的膚色、髮色，選之前就看得到自己） */
+/** 先選素體：每張卡片就是那個素體的起始樣子，每個人看到的都一樣 */
 function showDuPick() {
   $('#dressup').classList.add('is-picking');
   $('#du-pick').hidden = false;
@@ -1480,9 +1467,7 @@ async function submitScanImage(image, source, issue = null) {
   }
 
   if (!body?.ok) {
-    lastFallbackColors = body?.fallbackColors ?? null;
-    // 生成本身掛了（不是照片的問題）：重拍也一樣，直接帶去換裝。
-    // 照片量到的顏色會帶過去當起點。選單讀不到才停在失敗頁
+    // 生成本身掛了（不是照片的問題）：重拍也一樣，直接帶去換裝。選單讀不到才停在失敗頁
     if (GEN_DEAD.has(body?.error)) {
       stopScanStream();
       stopPersonaDuringScan();
@@ -1757,12 +1742,11 @@ for (const btn of document.querySelectorAll('#redraw-pick [data-nth]')) {
     showDraw(other);
   });
 }
-// 生成的角色不像：改用換裝，照片量到的顏色當起點（openDressup 讀 lastFallbackColors）。
+// 生成的角色不像：改用換裝，從標準樣子開始調。
 // 已經答過的進場問卷不會再問（askPersonaThen 看的是作答紀錄，不是走哪條路）
 $('#btn-scan-to-dressup').addEventListener('click', async () => {
-  lastFallbackColors = pendingScanConfig?.fallbackColors ?? lastFallbackColors;
   stopScanStream();
-  await goDressup({ message: '照片的顏色已經幫你套上了，挑髮型和衣服就好' });
+  await goDressup({ message: '挑一個男生或女生，再換成自己的髮型和衣服' });
 });
 $('#btn-retry').addEventListener('click', () => openCamera());
 
