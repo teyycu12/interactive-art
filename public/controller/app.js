@@ -3814,8 +3814,11 @@ function renderTopic() {
   else if (!t.revealed) note.textContent = `你猜「${pick('guess')}」，等「${t.targetName}」選好就揭曉`;
   else {
     note.className = t.result.correct ? 'tc-note win' : 'tc-note miss';
+    // points：第一次猜對這個人 +10；猜過的人再猜對不加分（伺服器的 SCORING.topicCorrect）
+    const bonus = !t.result.correct || t.result.points == null ? ''
+      : t.result.points > 0 ? `　+${t.result.points} 分` : '（猜對過這個人，這次不加分）';
     note.textContent = t.result.correct
-      ? `🎉 答對了！「${t.targetName}」真的是「${t.result.answer}」`
+      ? `🎉 答對了！「${t.targetName}」真的是「${t.result.answer}」${bonus}`
       : `差一點！「${t.targetName}」是「${t.result.answer}」（你猜${t.result.guess}）問問為什麼？`;
   }
 }

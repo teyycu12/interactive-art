@@ -381,6 +381,7 @@ export const SCORE_SOURCES = {
   BINGO: 'BINGO',             // 人物賓果填格、連線、全滿
   GATHER: 'GATHER',           // GATHER 任務：湊滿人數到集合點
   WORDCLOUD: 'WORDCLOUD',     // 回答文字雲（每送出一個答案）
+  TOPIC: 'TOPIC',             // 話題桌猜對（同一對人只有第一次，ref 是被猜的人）
 };
 
 /** 積分來源的顯示文案，集中定義避免三端各寫一套 */
@@ -393,6 +394,7 @@ export const SCORE_LABELS = {
   HARVEST: '採收接力',
   BINGO: '人物賓果',
   WORDCLOUD: '回答文字雲',
+  TOPIC: '話題桌猜對',
 };
 
 /** 配對失敗原因，集中定義以便手機端顯示對應文案 */

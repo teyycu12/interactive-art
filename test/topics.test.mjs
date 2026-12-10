@@ -139,3 +139,20 @@ test('同桌有人還沒猜完時不換題，猜完才發給新的組合', () =>
   busy = false;
   assert.deepEqual(t.update(SPOT, three, 23_000, () => busy)[0].ids, ['a', 'b', 'c']);
 });
+
+// ── 話題桌猜對加分（2026-12-10）：同一對人（A 猜 B）整場只給第一次 ──
+import { ScoreBoard } from '../server/scores.js';
+
+test('話題桌加分：同一對人只算第一次，換人猜照樣給，重開後（hydrate）仍記得', () => {
+  const s = new ScoreBoard();
+  assert.equal(s.hasAwarded('a', 'TOPIC', 'b'), false);
+  s.award('a', 10, { source: 'TOPIC', ref: 'b' });
+  assert.equal(s.hasAwarded('a', 'TOPIC', 'b'), true);
+  // 方向有差：B 猜 A 是另一對；A 猜 C 也是另一對
+  assert.equal(s.hasAwarded('b', 'TOPIC', 'a'), false);
+  assert.equal(s.hasAwarded('a', 'TOPIC', 'c'), false);
+  // 別的玩法剛好 ref 一樣也不算
+  assert.equal(s.hasAwarded('a', 'QUIZ', 'b'), false);
+  const back = new ScoreBoard().hydrate(JSON.parse(JSON.stringify(s.export())));
+  assert.equal(back.hasAwarded('a', 'TOPIC', 'b'), true);
+});

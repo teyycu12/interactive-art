@@ -283,6 +283,8 @@ export const SCORING = {
   bingoLine: 20,          // 每連成一線
   bingoFull: 40,          // 全卡填滿
   wordcloudAnswer: 5,     // 回答文字雲：每送出一個答案（每題最多 3 個，見 shared/wordcloud.js）
+  topicCorrect: 10,       // 話題桌猜對（2026-12-10）。同一對人（A 猜 B）整場只有第一次給分：
+                          // 話題桌不限次數、同一組人 90 秒就能再開一題，每次都給的話兩個朋友互報答案就能刷分
 
   leaderboardSize: 8,     // 大螢幕與主辦端排行榜列出的人數
   broadcastMs: 500,       // 排行榜廣播節流。積分變動常常一次來 30 筆（問答揭曉），

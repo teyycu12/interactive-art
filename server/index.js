@@ -1199,9 +1199,10 @@ function topicCard(round, spot, ids, q, id, target) {
 }
 
 /** 揭曉送給猜的人與被猜的人。作答當下與重連補送共用 */
-function sendTopicReveal(v, q, only = null) {
+function sendTopicReveal(v, q, only = null, points = null) {
   const payload = { round: v.round, guess: q.options[v.guess], answer: q.options[v.answer], correct: v.correct };
-  if (!only || only === v.guesser) sendToAgent(v.guesser, EV.TOPIC_REVEAL, { ...payload, role: 'guesser', otherName: nameOf(v.target) });
+  // points 只給猜的人（猜對才加分；null＝重連補送，不再提分數）
+  if (!only || only === v.guesser) sendToAgent(v.guesser, EV.TOPIC_REVEAL, { ...payload, points, role: 'guesser', otherName: nameOf(v.target) });
   if (!only || only === v.target) sendToAgent(v.target, EV.TOPIC_REVEAL, { ...payload, role: 'target', otherName: nameOf(v.guesser) });
 }
 
@@ -1234,7 +1235,13 @@ function handleTopicAnswer(ws, msg) {
     : topicGuess.guess(me, round, msg.choice);
   send(ws, EV.TOPIC_ACK, { round, kind, ok: r.ok, reason: r.reason });
   for (const v of r.reveals) {
-    sendTopicReveal(v, topicGuess.rounds.get(v.round).question);
+    // 猜對加分：同一對人（猜的人 → 被猜的人）整場只有第一次（SCORING.topicCorrect）
+    let points = 0;
+    if (v.correct && !scores.hasAwarded(v.guesser, SCORE_SOURCES.TOPIC, v.target)) {
+      points = SCORING.topicCorrect;
+      award(v.guesser, points, { source: SCORE_SOURCES.TOPIC, ref: v.target });
+    }
+    sendTopicReveal(v, topicGuess.rounds.get(v.round).question, null, points);
     // 不記選了什麼，只記對錯：答案是聊天用的，不是研究資料
     events.log('topic_guess', { round: v.round, agent: v.guesser, peer: v.target, correct: v.correct });
     console.log(`[topic] ${nameOf(v.guesser)} 猜 ${nameOf(v.target)}：${v.correct ? '猜對' : '猜錯'}`);

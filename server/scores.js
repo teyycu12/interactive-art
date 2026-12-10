@@ -48,6 +48,11 @@ export class ScoreBoard {
     return { total: e.total, delta };
   }
 
+  /** 這個人是否已經從某個來源、針對某個 ref 拿過分（話題桌：同一對人只給一次）。流水會落地，重開後照樣算 */
+  hasAwarded(agentId, source, ref) {
+    return this.events.some((e) => e.agentId === agentId && e.source === source && e.ref === ref && e.points > 0);
+  }
+
   totalOf(agentId) {
     return this.ledger.get(agentId)?.total ?? 0;
   }

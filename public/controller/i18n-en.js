@@ -405,6 +405,7 @@ const exact = {
   '這題時間到了，先收起來': "Time's up on this one — putting it away",
   '先選你自己的，等一下會有人來問你': "Pick your own answer first — someone will come ask you",
   '猜對了！': 'they got it!',
+  '（猜對過這個人，這次不加分）': ' (already guessed them — no points this time)',
   '猜錯了，跟對方說說看': "they missed — tell them about it",
   // 題目選項（shared/topics.js）
   '中式（蛋餅、飯糰）': 'Taiwanese (egg crepe, rice ball)', '西式（吐司、三明治）': 'Western (toast, sandwich)',
@@ -686,6 +687,8 @@ const patterns = [
   ['你自己 ✓ {0}', 'You ✓ {0}'],
   ['👉 去找「{0}」當面問，只能選一次', '👉 Go ask "{0}" in person — you only get one guess'],
   ['你猜「{0}」，等「{1}」選好就揭曉', 'You guessed "{0}" — revealed once "{1}" answers'],
+  ['🎉 答對了！「{0}」真的是「{1}」　+{2} 分', '🎉 Correct! "{0}" really is "{1}"  +{2} pts'],
+  ['🎉 答對了！「{0}」真的是「{1}」（猜對過這個人，這次不加分）', '🎉 Correct! "{0}" really is "{1}" (already guessed them — no points this time)'],
   ['🎉 答對了！「{0}」真的是「{1}」', '🎉 Correct! "{0}" really is "{1}"'],
   ['差一點！「{0}」是「{1}」（你猜{2}）問問為什麼？', 'So close! "{0}" is "{1}" (you guessed {2}). Ask them why?'],
   ['👀「{0}」猜你「{1}」—— {2}', '👀 "{0}" guessed "{1}" for you — {2}'],
