@@ -973,9 +973,14 @@ td.export { white-space: nowrap; }
 .npc-pin:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 /* 專展自動主持（節目單分頁最上面）。開著時加框，主持人一眼看得出「現在是自動的」 */
-.autohost-panel:has(#btn-autohost[aria-pressed="true"]) { border-color: var(--teal); }
-#btn-autohost { width: auto; }
-#btn-autohost[aria-pressed="true"] { border-color: var(--teal); color: var(--teal-ink); background: #EAF4F2; }
+.autohost-panel:has(#btn-autohost[aria-checked="true"]) { border-color: var(--teal); }
+/* 自動主持：跟大螢幕那幾個開關同一種滑桿（2026-12-07），單獨一顆時外面加一圈框 */
+.sw.sw-solo {
+  width: auto; flex: none; gap: 14px; min-height: 48px; padding: 0 12px 0 18px;
+  border: 2px solid var(--line); border-radius: 12px; font-size: 16px;
+}
+.sw.sw-solo:hover { border-color: var(--ink); background: var(--surface); }
+.sw.sw-solo[aria-checked="true"] { border-color: var(--teal); }
 /* 自動主持進行中那一項：剩幾秒、完成幾人、第幾題，加一條倒數進度條 */
 .ah-progress[hidden] { display: none; }
 .ah-progress { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: -6px 0 12px; }

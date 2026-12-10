@@ -849,8 +849,7 @@ function renderAutohost(v) {
   if (!v) return;
   autohostOn = v.enabled === true;
   const btn = $('#btn-autohost');
-  btn.setAttribute('aria-pressed', String(autohostOn));
-  btn.textContent = autohostOn ? '自動主持：開' : '自動主持：關';
+  btn.setAttribute('aria-checked', String(autohostOn));
   const status = {
     off: `打開後，場上有 ${v.minPeople} 人以上就會自動輪流發任務、問答、文字雲。`,
     waiting: `等人中：場上要有 ${v.minPeople} 人以上才會開始。`,
