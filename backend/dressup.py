@@ -200,22 +200,28 @@ def _usable(part: dict, base_id: Optional[str] = None) -> bool:
     return (layer_dir(base_id) / f"{part['id']}_mask.png").exists()
 
 
-def front_box(pad: int = 48, base_id: Optional[str] = None) -> tuple:
-    """正面那個人在 CANVAS 上的範圍（加一點邊給帽沿、髮髻）。素體位置固定，算一次就好。"""
-    key = ("front", base_id or default_base())
-    if key not in _label_cache:
-        x0, x1, y0, y1 = find_figures(Image.fromarray(base_canvas(base_id=key[1])))[0]
-        _label_cache[key] = np.array([max(0, x0 - pad), max(0, y0 - pad),
-                                      min(CANVAS[0], x1 + pad), min(CANVAS[1], y1 + pad)])
-    return tuple(int(v) for v in _label_cache[key])
-
-
 # 換裝預覽的固定取景框：素體正面那個人，上方與左右多留一點給髮髻、帽子、背包，腳底只留一點。
 # 取景框只跟素體有關、跟選了什麼無關 —— 預覽以前是把「畫出來的東西」裁到剛好，
-# 戴帽子、綁馬尾就比光頭高、比短髮寬，縮放成同樣高度後人會跟著跳大小、位置
-PREVIEW_PAD_TOP = 48
+# 戴帽子、綁馬尾就比光頭高、比短髮寬，縮放成同樣高度後人會跟著跳大小、位置。
+# 上方 72：髮髻、毛帽的毛球比頭頂高出將近 61 格，留 48 時頂端被切掉
+# （tests 的 test_preview_frame_fits_every_hair_and_accessory 會量）
+PREVIEW_PAD_TOP = 72
 PREVIEW_PAD_SIDE = 48
 PREVIEW_PAD_BOTTOM = 6
+
+
+def front_box(pad: int = 48, base_id: Optional[str] = None) -> tuple:
+    """正面那個人在 CANVAS 上的範圍（加一點邊給帽沿、髮髻）。素體位置固定，算一次就好。
+
+    上方至少留 PREVIEW_PAD_TOP：預覽的取景框是從這一塊裡再裁，這裡先切掉的話取景框留再多也沒用
+    """
+    key = ("front", base_id or default_base(), pad)
+    if key not in _label_cache:
+        x0, x1, y0, y1 = find_figures(Image.fromarray(base_canvas(base_id=key[1])))[0]
+        top = max(pad, PREVIEW_PAD_TOP)
+        _label_cache[key] = np.array([max(0, x0 - pad), max(0, y0 - top),
+                                      min(CANVAS[0], x1 + pad), min(CANVAS[1], y1 + pad)])
+    return tuple(int(v) for v in _label_cache[key])
 
 
 def preview_frame(base_id: Optional[str] = None) -> tuple:
@@ -672,6 +678,9 @@ def compose(selection: Optional[dict] = None, colors: Optional[dict] = None,
             hidden.update(parts[pid].get("hides", []))
 
     acc_ids = [p for p in (selection.get("acc") or []) if p in parts]
+    # 披風這類貼身墊底的（manifest 的 "under"）先畫：照點選順序疊的話，
+    # 先選背包再選披風，背包會整個被蓋掉
+    acc_ids.sort(key=lambda p: not parts[p].get("under"))
     base_hair = cat == C_HAIR
     erased_hair = np.zeros(cat.shape, dtype=bool)
     # 頭髮拿掉後露出來的上衣（L_TOP）：有穿外套就是外套 —— 長髮素體的外套原圖裡，

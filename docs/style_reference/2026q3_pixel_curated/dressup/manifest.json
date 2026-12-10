@@ -501,6 +501,7 @@
     },
     {
       "id": "acc_cape",
+      "under": true,
       "category": "acc",
       "label": "披風",
       "prompt": "a long cape fastened at the neck by a small clasp, hanging down the back to about knee height. Front: only the clasp and the cape edges falling behind both shoulders. Profile: the cape hangs behind the body. Back: the cape covers the whole back from shoulders to the knees."
