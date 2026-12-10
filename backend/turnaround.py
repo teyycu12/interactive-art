@@ -481,12 +481,25 @@ def fix_backward_feet(png_b64: str) -> Tuple[str, bool]:
 # 樂高、皮克斯沒有這問題，那兩種「物種」的身體模型早就背熟了；Q 版像素沒有
 # 標準身材，生成這一步保證不了。現場 30 人同時生成、不重生，所以在這裡收：
 # 頭不動，下巴以下整段垂直縮放，讓下巴落在素體的位置 —— 每個人都是同一個物種，
-# 不看真人比例。只縮垂直：左右也縮的話長髮在下巴那一列會斷一截。
+# 不看真人比例。
+#
+# 壓扁的同時要收窄（2026-12-07）：只縮垂直的話，畫得越高瘦的人被壓得越扁，寬度卻
+# 不變，出來就是胖的 —— 4 頭身的軀幹從身高的 0.37 變成 0.53（素體 0.39）。整段一次
+# 收窄會讓長髮在下巴那一列斷一截，所以從下巴往下分幾格漸漸收。
 #
 # 以後若做矮／中／高三種素體，換 target 就好（各量自己的素體）。
 BASE_BODY_CHIN = 0.42      # 素體正面的下巴（以角色高為單位），用 chin_fraction 量的
 SQUASH_RANGE = (0.5, 1.3)  # 縮放倍率上下限：再扁就是一團（下巴 0.2 的那種只收一部分）
 SQUASH_MIN_CHANGE = 0.04   # 差不到這麼多就不動，省得每張都被重新取樣
+# 收窄多少 = 垂直倍率的這個次方。1 = 等比縮（頭大身體細，像棒棒糖）；0 = 不收窄（胖）。
+SLIM_POWER = 0.75
+SLIM_RAMP_CELLS = 4        # 下巴以下花這麼多格漸漸收到位，長髮才不會斷一截
+# 模型自己就畫壯的（不必壓扁、或收窄之後仍然寬）：軀幹連手臂寬過這個就再收。
+# 素體 0.41；收窄後的 39 個真實角色最寬 0.44，看起來都不胖，門檻貼著素體留一點衣服的厚度
+TORSO_MAX = 0.43
+TORSO_SLIM = 0.37          # 參與者回報「身體太胖」時的上限：比標準再收一階，不然重畫可能還是一樣寬
+TORSO_ROWS = (0.50, 0.72)  # 量哪一段：領口到腰（以壓好之後的身高為單位）
+TRIM_MIN = 0.8             # 最多再收這麼多：蓬裙、大外套本來就寬，收過頭會變形
 FACE_NARROW = 0.6          # 臉的寬掉到最寬的這個比例以下，就是下巴以下（脖子）
 FACE_GAP_CELLS = 1.5       # 比這短的窄段是眉毛、眼睛把臉切開，不是脖子
 
@@ -540,27 +553,65 @@ def chin_fraction(front_b64: str, skin: Optional[Tuple[int, int, int]] = None) -
     return (y - top) / h
 
 
-def squash_below(png_b64: str, chin: float, scale: float) -> str:
-    """下巴（以角色高為單位）以上不動，以下整段垂直縮放 scale 倍（最近鄰，像素格不糊）。"""
+def squash_below(png_b64: str, chin: float, scale: float, trim: float = 1.0) -> str:
+    """下巴（以角色高為單位）以上不動，以下整段垂直縮放 scale 倍（最近鄰，像素格不糊）。
+
+    壓扁（scale < 1）時同時左右收窄，不然身體只變矮不變窄，看起來胖；拉長時不動寬度。
+    trim 是再多收的倍率（見 fit_base_body）。"""
     arr = np.asarray(_decode_rgba(png_b64))
     rows = np.where((arr[..., 3] > 0).any(axis=1))[0]
     if rows.size == 0:
         return png_b64
     top, bottom = int(rows[0]), int(rows[-1])
-    cut = top + int(round(chin * (bottom - top + 1)))
+    h = bottom - top + 1
+    cut = top + int(round(chin * h))
     body = arr[cut:bottom + 1]
     new_h = max(1, int(round(body.shape[0] * scale)))
     pick = np.minimum((np.arange(new_h) / scale).astype(int), body.shape[0] - 1)
-    out = np.concatenate([arr[:cut], body[pick]], axis=0)
+    body = body[pick]
+    width = min(scale, 1.0) ** SLIM_POWER * trim
+    if width < 1:
+        body = _slim(body, width, max(1, int(round(h / CELLS_PER_FIGURE))))
+    out = np.concatenate([arr[:cut], body], axis=0)
     return _encode(PILImage.fromarray(np.ascontiguousarray(out), "RGBA"))
+
+
+def _slim(body: np.ndarray, width: float, cell: int) -> np.ndarray:
+    """下巴以下左右收窄到 width 倍，最上面 SLIM_RAMP_CELLS 格漸漸收（一格一階，邊緣仍是像素階梯）。"""
+    xs = np.nonzero(body[..., 3] > 128)[1]
+    if xs.size == 0:
+        return body
+    # 以身體的中線收。用中位數不用外框：手上的包、雨傘會把外框的中心拉歪
+    center = float(np.median(xs))
+    columns = np.arange(body.shape[1])
+    out = np.zeros_like(body)
+    for y in range(body.shape[0]):
+        ramp = min(1.0, (y // cell + 1) / SLIM_RAMP_CELLS)
+        src = np.round(center + (columns - center) / (1 + (width - 1) * ramp)).astype(int)
+        inside = (src >= 0) & (src < body.shape[1])
+        out[y, inside] = body[y, src[inside]]
+    return out
+
+
+def torso_width(front_b64: str) -> float:
+    """正面軀幹（連手臂）的寬，以身高為單位。"""
+    solid = np.asarray(_decode_rgba(front_b64))[..., 3] > 128
+    rows = np.where(solid.any(axis=1))[0]
+    if rows.size == 0:
+        return 0.0
+    top, h = int(rows[0]), int(rows[-1] - rows[0] + 1)
+    lo, hi = (top + int(h * p) for p in TORSO_ROWS)
+    return float(np.median(solid[lo:hi + 1].sum(axis=1))) / h
 
 
 def fit_base_body(
     views: dict, skin: Optional[Tuple[int, int, int]] = None, target: float = BASE_BODY_CHIN,
+    torso_max: float = TORSO_MAX,
 ) -> Tuple[dict, Optional[float]]:
-    """把三視圖（{"front", "side", "back"}，去背後）壓回素體的頭身比。
+    """把三視圖（{"front", "side", "back"}，去背後）壓回素體的頭身比，身體也不能比素體胖。
 
-    回傳 (views, 縮放倍率)；量不到下巴或差不多時倍率為 None、圖不動。三面用正面
+    回傳 (views, 垂直縮放倍率)；量不到下巴或差不多時倍率為 None、圖不動（只收窄、
+    不縮垂直時倍率是 1.0）。三面用正面
     量到的同一個下巴位置與倍率：三面同一次生成、同一個比例尺，分開量的話背面
     沒有臉，側面的臉只有半張。"""
     chin = chin_fraction(views["front"], skin)
@@ -569,5 +620,10 @@ def fit_base_body(
     scale = chin * (1 - target) / (target * (1 - chin))
     scale = min(max(scale, SQUASH_RANGE[0]), SQUASH_RANGE[1])
     if abs(scale - 1) < SQUASH_MIN_CHANGE:
+        scale = 1.0
+    # 壓好之後再量：身高變了，寬佔身高的比例也跟著變
+    torso = torso_width(squash_below(views["front"], chin, scale))
+    trim = max(torso_max / torso, TRIM_MIN) if torso > torso_max else 1.0
+    if scale == 1.0 and trim == 1.0:
         return views, None
-    return {name: squash_below(png, chin, scale) for name, png in views.items()}, scale
+    return {name: squash_below(png, chin, scale, trim) for name, png in views.items()}, scale

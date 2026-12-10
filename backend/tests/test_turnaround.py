@@ -19,8 +19,8 @@ from PIL import Image as PILImage
 
 from backend import garment_gen
 from backend.turnaround import (
-    BACK_FACE_MAX, BASE_BODY_CHIN, SQUASH_RANGE, back_shows_face, chin_fraction, face_fraction, face_right,
-    find_figures, fit_base_body, fix_backward_feet, skin_tone, split_turnaround,
+    BACK_FACE_MAX, BASE_BODY_CHIN, SLIM_POWER, SQUASH_RANGE, TORSO_MAX, TORSO_SLIM, TRIM_MIN, back_shows_face, chin_fraction, face_fraction, face_right,
+    find_figures, fit_base_body, fix_backward_feet, skin_tone, split_turnaround, squash_below, torso_width,
 )
 
 import service
@@ -369,6 +369,72 @@ class BaseBodyFitTests(unittest.TestCase):
         self.assertTrue((np.asarray(_decode(out["front"]))[:255] == head).all())
         # 三面同一個倍率：換面時個頭不能忽大忽小
         self.assertEqual({_height(out[name]) for name in out}, {_height(out["front"])})
+
+    def test_squashed_body_is_slimmed_not_fattened(self):
+        """只壓垂直的話，畫得高瘦的人變矮不變窄，出來是胖的（2026-12-07 回報）。"""
+        def torso(b64):
+            solid = np.asarray(_decode(b64))[:, :, 3] > 0
+            rows = np.nonzero(solid.any(axis=1))[0]
+            return np.median(solid[rows[0] + int(_height(b64) * 0.6):rows[-1] + 1].sum(axis=1))
+
+        views = {name: _rgba_to_b64(_person(0.28)) for name in ("front", "side", "back")}
+        out, scale = fit_base_body(views)
+        for name in out:
+            before = torso(views[name]) / _height(views[name])
+            after = torso(out[name]) / _height(out[name])
+            self.assertAlmostEqual(torso(out[name]) / torso(views[name]), scale ** SLIM_POWER, delta=0.03)
+            self.assertLess(after, before * 1.1, f"{name} 被壓胖了")
+        # 下巴那一列不能突然變窄（長髮會斷一截），要漸漸收
+        wide = np.zeros((600, 300, 4), dtype=np.uint8)
+        wide[:, 50:250] = (*GRAY, 255)
+        solid = np.asarray(_decode(squash_below(_rgba_to_b64(wide), 0.3, 0.6)))[:, :, 3] > 0
+        widths = solid.sum(axis=1).astype(int)
+        self.assertEqual(widths[179], 200)
+        self.assertGreaterEqual(np.diff(widths).min(), -200 * (1 - 0.6 ** SLIM_POWER) / 3)
+
+    def test_body_drawn_stout_is_trimmed(self):
+        """頭身比剛好、但模型自己就畫壯：不必壓扁，也要收到跟素體差不多寬。"""
+        arr = _person(BASE_BODY_CHIN, width=600)
+        arr[381:800, 20:420] = (*GRAY, 255)                     # 軀幹寬 400／身高 860 = 0.47
+        views = {name: _rgba_to_b64(arr) for name in ("front", "side", "back")}
+        self.assertGreater(torso_width(views["front"]), TORSO_MAX)
+        out, scale = fit_base_body(views)
+        self.assertEqual(scale, 1.0)
+        for name in out:
+            self.assertAlmostEqual(torso_width(out[name]), TORSO_MAX, delta=0.01)
+            self.assertEqual(_height(out[name]), _height(views[name]))
+
+    def test_reported_too_fat_is_trimmed_further(self):
+        """參與者回報太胖：標準寬度的也要再收一階，不然重畫出來可能一樣寬。"""
+        arr = _person(BASE_BODY_CHIN, width=600)
+        arr[381:800, 30:390] = (*GRAY, 255)                     # 360／860 = 0.42，標準內
+        out = {f"{p}_png": _rgba_to_b64(arr) for p in ("body", "side", "back")}
+        self.assertLess(torso_width(out["body_png"]), TORSO_MAX)
+        service._slim_views(out)
+        for key in out:
+            self.assertAlmostEqual(torso_width(out[key]), TORSO_SLIM, delta=0.01)
+
+    def test_very_wide_clothes_are_only_partly_trimmed(self):
+        arr = _person(BASE_BODY_CHIN, width=800)
+        arr[381:800, 0:600] = (*GRAY, 255)                      # 0.70：蓬裙，收到 0.43 會變形
+        out, _ = fit_base_body({"front": _rgba_to_b64(arr)})
+        self.assertAlmostEqual(torso_width(out["front"]), 600 / 860 * TRIM_MIN, delta=0.01)
+
+    def test_base_body_is_not_trimmed(self):
+        """門檻要比素體寬：素體自己都被收的話，每個人都在收。"""
+        sheet = PILImage.open(garment_gen.PIXEL_BASE_BODY).convert("RGB")
+        x0, x1, _, _ = find_figures(sheet)[0]
+        rgb = np.asarray(sheet)
+        alpha = np.where(rgb.min(axis=2) > 240, 0, 255).astype(np.uint8)
+        front = _rgba_to_b64(np.ascontiguousarray(np.dstack([rgb, alpha])[:, x0:x1]))
+        self.assertLess(torso_width(front), TORSO_MAX)
+
+    def test_stretched_body_keeps_its_width(self):
+        views = {"front": _rgba_to_b64(_person(0.5))}
+        out, scale = fit_base_body(views)
+        self.assertGreater(scale, 1)
+        columns = lambda b64: int((np.asarray(_decode(b64))[:, :, 3] > 0).any(axis=0).sum())
+        self.assertEqual(columns(out["front"]), columns(views["front"]))
 
     def test_on_model_figure_is_left_alone(self):
         views = {"front": _rgba_to_b64(_person(BASE_BODY_CHIN))}

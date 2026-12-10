@@ -1186,7 +1186,7 @@ def generate_full_character_png(
                         b64 = fitted.pop("front")
                         views = fitted
                         out["base_body_scale"] = round(scale, 3)
-                        print(f"[garment_gen] turnaround: body below the chin scaled x{scale:.2f} to the base body")
+                        print(f"[garment_gen] turnaround: body fitted to the base body (height below the chin x{scale:.2f})")
             out["body_png"] = b64
             # 側面（朝右）與背面：只有三視圖切出剛好三個人時才有
             for name, png in views.items():
@@ -1396,7 +1396,13 @@ _PIXEL_PROMPT_TEMPLATE = (
     "image.** The head INCLUDING the hair reaches down to about 45% of total "
     "height and is wider than the shoulders. Below it, the collar sits near 49% "
     "of total height, the waist near 72%, and the top of the shoes near 92%. "
-    "The legs are short and the limbs are chunky - this is NOT a realistic adult "
+    # 這裡曾寫「limbs are chunky」，等於叫模型把人畫壯（2026-12-07 回報「胖胖的」）。
+    # 數字量自素體。不用 slim：會把模型推回高瘦的寫實比例
+    "The legs and arms are short and neat. The body is TRIM: across both arms it "
+    "spans about 41% of total height, narrower than the head, with a flat "
+    "stomach and a clear gap beside each arm. It is never plump, stocky or "
+    "bulky, whatever the person's own build, and loose or thick clothes hang on "
+    "this same trim body without widening it. This is NOT a realistic adult "
     "figure and NOT a slender 3-to-8-head sprite; a small head on a long body is "
     "the single most common way to get this style wrong. Every participant gets "
     "this same height and build, however tall, short or slim they are in the "
