@@ -148,6 +148,31 @@ def _pil_to_data_url(pil: PILImage.Image) -> str:
     return f"data:image/png;base64,{b64}"
 
 
+# ── 送給生圖模型的附件：壓小再上傳（2026-12-10） ─────────────────────────
+#
+# 原本四張附件全部存 PNG，一次生成要上傳約 2.45 MB（照片 0.51、細節拼圖 0.19、
+# 姿勢 0.50、風格圖集 1.19）。主機網路快時感覺不到；學校 Wi-Fi 上行擠的時候，
+# 光上傳就要十幾二十秒，而且每個人、每次生成都要再傳一次。
+# 改完約 1.4 MB，模型看到的內容不變：
+#   - 參與者照片、細節拼圖 → JPEG 90。照片在手機上已經壓過 WebP（約 20 KB），
+#     存 PNG 不會多出任何細節，只是把壓縮雜訊無損地放大 5 倍
+#   - 參考圖（像素風圖集、姿勢圖）→ 無損 WebP：每個像素都跟 PNG 一模一樣。
+#     不用有損：像素畫的硬邊被壓糊，模型會照著畫糊
+# 計費看的是圖的尺寸，不是檔案大小，所以費用不變。
+def _photo_data_url(pil: PILImage.Image) -> str:
+    buf = io.BytesIO()
+    pil.convert("RGB").save(buf, format="JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _lossless_data_url(pil: PILImage.Image) -> str:
+    buf = io.BytesIO()
+    if pil.mode not in ("RGB", "RGBA"):
+        pil = pil.convert("RGBA" if "A" in pil.getbands() else "RGB")
+    pil.save(buf, format="WEBP", lossless=True, method=4)
+    return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
 # 風格參考圖集與姿勢參考圖每一次生成都一樣，但原本每次都重新壓一次 PNG ——
 # 2048×1152 的圖集約 0.3 秒 CPU，四人同時生成時還互搶 GIL。以內容為鍵而不是
 # 物件身分：樂高／皮克斯的姿勢圖每次呼叫都是新物件，內容卻相同。
@@ -160,7 +185,7 @@ def _reference_data_url(pil: PILImage.Image) -> str:
     key = (pil.mode, pil.size, hashlib.blake2b(pil.tobytes(), digest_size=16).digest())
     url = _reference_url_cache.get(key)
     if url is None:
-        url = _pil_to_data_url(pil)
+        url = _lossless_data_url(pil)
         if len(_reference_url_cache) >= _REFERENCE_URL_CACHE_MAX:
             _reference_url_cache.clear()
         _reference_url_cache[key] = url
@@ -999,7 +1024,7 @@ def _compose_inputs(
     """
     parts: List[Tuple[str, str]] = [(person_url, _ROLE_PERSON)]
     if detail_sheet is not None:
-        parts.append((_pil_to_data_url(detail_sheet), _ROLE_DETAIL))
+        parts.append((_photo_data_url(detail_sheet), _ROLE_DETAIL))
     parts.append((_reference_data_url(pose_image or _canonical_lego_pose()), role_pose_text or _ROLE_POSE))
     if style_sheet is not None:
         parts.append((_reference_data_url(style_sheet), role_style_text or _ROLE_STYLE))
@@ -1107,7 +1132,7 @@ def generate_full_character_png(
         square, (x1, y1, x2, y2) = _crop_square_padded(
             rgb, body_poly_norm, pad_ratio=0.22, pad_ratio_x=0.30,
         )
-        data_url = _pil_to_data_url(square)
+        data_url = _photo_data_url(square)
 
         # 這條路徑刻意不使用護盾。
         #

@@ -196,6 +196,73 @@ elif version.get("commit") != commit:
 else:
     ok("互動層跑的就是硬碟上這一版")
 
+print("\n== 生成速度")
+# 2026-12-10：同一份程式、同一個模型，主機 14 秒、組員的電腦 100 多秒。
+# 差在哪一段只有那台電腦自己的帳本知道，這裡直接印出來，不必再傳資料庫檔。
+proxies = {k: v for k, v in urllib.request.getproxies().items() if k in ("http", "https", "all")}
+if proxies:
+    # 生圖 SDK 會照著環境變數走 proxy；學校、公司的 proxy 常常把大的上傳拖得很慢
+    warn(f"這台電腦設了 proxy（{', '.join(sorted(proxies))}），生圖請求會繞過去，可能拖慢上傳")
+if key.startswith("sk-or-"):
+    import statistics
+    import time
+
+    rtts = []
+    for _ in range(3):
+        request = urllib.request.Request(
+            "https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {key}"})
+        t0 = time.perf_counter()
+        try:
+            with urllib.request.urlopen(request, timeout=10) as resp:
+                resp.read()
+            rtts.append((time.perf_counter() - t0) * 1000)
+        except Exception as e:  # noqa: BLE001  連不上本身就是要回報的結果
+            fail(f"連不到 OpenRouter：{type(e).__name__}。生成一定會失敗或很慢，先檢查網路")
+            break
+    if len(rtts) == 3:
+        rtt = statistics.median(rtts)
+        if rtt < 800:
+            ok(f"連到 OpenRouter 一來一回 {rtt:.0f} ms")
+        else:
+            warn(f"連到 OpenRouter 一來一回 {rtt:.0f} ms（主機約 150–400 ms）：網路慢，"
+                 "生成每次要上傳約 1.4 MB，會被拖更久。換手機熱點試試，若明顯變快就是網路的問題")
+
+db_path = ROOT / "backend" / "logs" / "generation_history.sqlite3"
+if not db_path.is_file():
+    print("  這台電腦還沒有生成紀錄")
+else:
+    import sqlite3
+    import time as _time
+
+    try:
+        db = sqlite3.connect(db_path, timeout=3)
+        rows = db.execute(
+            """SELECT r.created_at, r.duration_ms, r.cv_ms, r.generation_ms, r.retry_count,
+                      r.fallback_used, r.error_code,
+                      (SELECT model FROM generation_attempts a WHERE a.request_id = r.request_id
+                       ORDER BY a.id DESC LIMIT 1)
+               FROM generation_runs r WHERE r.mode = 'full_character'
+               ORDER BY r.created_at DESC LIMIT 5""").fetchall()
+        db.close()
+    except sqlite3.Error as e:
+        rows = []
+        warn(f"讀不到生成紀錄：{e}")
+    if rows:
+        def secs(ms):
+            return "-" if ms is None else f"{ms / 1000:.1f}"
+        print("  最近 5 次拍照生成（秒）：總共 ＝ 本機分析 ＋ 生圖 API ＋ 其他　｜重試、備援、錯誤｜模型")
+        for at, total, cv, gen, retries, fallback, err, model in rows:
+            other = None if None in (total, cv, gen) else total - cv - gen
+            flags = "、".join(filter(None, [
+                f"重試 {retries}" if retries else "", "備援模型" if fallback else "", err or ""]))
+            print(f"    {_time.strftime('%m/%d %H:%M', _time.localtime(at))}　"
+                  f"{secs(total)} ＝ {secs(cv)} ＋ {secs(gen)} ＋ {secs(other)}"
+                  f"　｜{flags or '-'}｜{(model or '-').split('/')[-1]}")
+        print("  怎麼看：生圖 API 那段大 → 這台電腦連外的網路或上游慢；加起來不大、手機卻等很久 →\n"
+              "  卡在互動層排隊或手機到電腦的網路（ngrok、擠的 Wi-Fi）；本機分析大 → 電腦太忙或太舊")
+    else:
+        print("  這台電腦還沒有拍照生成的紀錄")
+
 print("\n== 結果")
 print(f"  指紋　commit={commit}　參考圖={reference}　模型={config.FULL_CHARACTER_MODEL}")
 print("  （每台電腦的這一行要跟主機一模一樣）")
