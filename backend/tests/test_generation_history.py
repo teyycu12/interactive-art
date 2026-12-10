@@ -111,6 +111,25 @@ class GenerationHistoryTests(unittest.TestCase):
         # whichever attempt happened to run last.
         self.assertEqual(run["model"], "fallback-model")
 
+    def test_paging_covers_every_run_once_and_get_run_finds_old_ones(self):
+        # 主辦端「角色生成紀錄」翻頁：每頁 limit 筆、從 offset 開始，翻完要剛好每筆一次。
+        # 同一秒建立的紀錄也要有固定順序，不然翻頁時會重複或漏掉
+        with tempfile.TemporaryDirectory() as directory:
+            db_path = Path(directory) / "history.sqlite3"
+            ids = [f"page-{i:02d}" for i in range(7)]
+            for request_id in ids:
+                start_run(request_id, mode="full_character", style_id="pixel",
+                          source_type="upload", db_path=db_path)
+            seen = []
+            for offset in range(0, 9, 3):
+                seen += [row["request_id"] for row in list_runs(3, offset=offset, db_path=db_path)]
+            self.assertEqual(sorted(seen), sorted(ids))
+            self.assertEqual(len(seen), len(set(seen)))
+            self.assertEqual(list_runs(3, offset=9, db_path=db_path), [])
+            # 匯出用的單筆查詢不受「最新幾筆」限制
+            self.assertEqual(get_run(ids[0], db_path=db_path)["request_id"], ids[0])
+            self.assertIsNone(get_run("page-missing", db_path=db_path))
+
     def test_same_photo_runs_are_paired_for_detail_parity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

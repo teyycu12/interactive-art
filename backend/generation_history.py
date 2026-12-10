@@ -460,12 +460,19 @@ def list_runs(
     experiment_id: Optional[str] = None,
     variant_id: Optional[str] = None,
     db_path: Optional[Path] = None,
+    offset: int = 0,
+    request_id: Optional[str] = None,
 ) -> list[Dict[str, Any]]:
+    """最新的在前。offset 給主辦端「角色生成紀錄」翻頁用（2026-12-10）；request_id 只查那一筆。"""
     init_history_db(db_path)
     backfill_detail_metrics(db_path=db_path)
     limit = max(1, min(int(limit), 500))
+    offset = max(0, int(offset))
     clauses = []
     values: list[Any] = []
+    if request_id:
+        clauses.append("r.request_id=?")
+        values.append(request_id)
     if mode:
         clauses.append("r.mode=?")
         values.append(mode)
@@ -476,7 +483,7 @@ def list_runs(
         clauses.append("r.variant_id=?")
         values.append(variant_id)
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    params: tuple[Any, ...] = (*values, limit)
+    params: tuple[Any, ...] = (*values, limit, offset)
     with _db(db_path) as connection:
         rows = connection.execute(
             f"""
@@ -500,8 +507,8 @@ def list_runs(
             LEFT JOIN generation_reviews rv ON rv.request_id=r.request_id
             {where}
             GROUP BY r.request_id
-            ORDER BY r.created_at DESC
-            LIMIT ?
+            ORDER BY r.created_at DESC, r.request_id DESC
+            LIMIT ? OFFSET ?
             """,
             params,
         ).fetchall()
@@ -509,7 +516,8 @@ def list_runs(
 
 
 def get_run(request_id: str, db_path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
-    runs = [row for row in list_runs(500, db_path=db_path) if row["request_id"] == request_id]
+    # 直接用 request_id 查。原本從最新 500 筆裡找，翻到更舊的紀錄時「匯出」會找不到
+    runs = list_runs(1, db_path=db_path, request_id=request_id)
     if not runs:
         return None
     with _db(db_path) as connection:

@@ -577,9 +577,14 @@ function handleHostHistory(req, res, urlPath, searchParams) {
 
   const suffix = urlPath.slice('/api/host/history'.length);
   if (suffix === '' || suffix === '/') {
-    const limit = searchParams.get('limit');
-    const qs = limit ? `?limit=${encodeURIComponent(limit)}` : '';
-    proxyHostHistory(req, res, `/api/dev/generations${qs}`, false);
+    // limit／offset 原樣轉給生成服務（offset：主辦端翻頁，2026-12-10）
+    const qs = new URLSearchParams();
+    for (const k of ['limit', 'offset']) {
+      const v = searchParams.get(k);
+      if (v && /^\d{1,6}$/.test(v)) qs.set(k, v);
+    }
+    const q = qs.toString() ? `?${qs}` : '';
+    proxyHostHistory(req, res, `/api/dev/generations${q}`, false);
     return;
   }
   if (suffix === '/summary') {

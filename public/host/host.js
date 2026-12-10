@@ -1608,6 +1608,9 @@ function renderState(state) {
 // 的 handleHostHistory。
 // ─────────────────────────────────────────────────────────────
 const HISTORY_LIMIT = 30;
+/** 目前在第幾頁（0 起算）。輪詢重新整理的是目前這一頁 */
+let historyPage = 0;
+let historyLoadSeq = 0;
 const HISTORY_POLL_MS = 20000;
 let historyPollTimer = null;
 
@@ -1631,12 +1634,14 @@ async function loadHistory() {
   if (!hostKeyValue) return;
   try {
     const key = encodeURIComponent(hostKeyValue);
+    const seq = ++historyLoadSeq;
     const [listRes, summaryRes] = await Promise.all([
-      fetch(`/api/host/history?key=${key}&limit=${HISTORY_LIMIT}`),
+      fetch(`/api/host/history?key=${key}&limit=${HISTORY_LIMIT}&offset=${historyPage * HISTORY_LIMIT}`),
       fetch(`/api/host/history/summary?key=${key}`),
     ]);
     const list = await listRes.json();
     const summary = await summaryRes.json();
+    if (seq !== historyLoadSeq) return;   // 載入途中又翻了頁：以最後一次為準
     renderHistory(Array.isArray(list.items) ? list.items : []);
     renderHistorySummary(summary);
   } catch {
@@ -1644,13 +1649,27 @@ async function loadHistory() {
   }
 }
 
-/** 生成紀錄只抓最近 HISTORY_LIMIT 筆；頁籤上的數字寫「最近幾筆／共幾筆」，免得被當成總數 */
+/** 生成紀錄一頁 HISTORY_LIMIT 筆；頁籤上的數字寫總數，翻頁列寫第幾頁 */
 let historyShown = 0;
 let historyTotal = null;
 function showHistoryCount() {
-  $('#history-count').textContent = historyTotal !== null && historyTotal > historyShown
-    ? `最近 ${historyShown}／共 ${historyTotal}` : String(historyShown);
+  $('#history-count').textContent = String(historyTotal ?? historyShown);
+  const pages = historyTotal !== null ? Math.max(1, Math.ceil(historyTotal / HISTORY_LIMIT)) : null;
+  $('#history-pager').hidden = !(pages > 1 || historyPage > 0);
+  $('#history-page').textContent = pages ? `第 ${historyPage + 1}／${pages} 頁` : `第 ${historyPage + 1} 頁`;
+  $('#history-prev').disabled = historyPage === 0;
+  // 總數讀不到時，這頁不滿 30 筆就當作最後一頁
+  $('#history-next').disabled = pages ? historyPage + 1 >= pages : historyShown < HISTORY_LIMIT;
 }
+
+function gotoHistoryPage(page) {
+  historyPage = Math.max(0, page);
+  showHistoryCount();
+  loadHistory();
+  $('#history-wrap').scrollIntoView({ block: 'nearest' });
+}
+$('#history-prev').addEventListener('click', () => gotoHistoryPage(historyPage - 1));
+$('#history-next').addEventListener('click', () => gotoHistoryPage(historyPage + 1));
 
 function renderHistorySummary(summary) {
   historyTotal = typeof summary?.run_count === 'number' ? summary.run_count : null;
@@ -1719,9 +1738,15 @@ function renderHistory(items) {
 
     const time = document.createElement('td');
     time.className = 'num';
-    time.textContent = item.created_at
-      ? new Date(item.created_at * 1000).toLocaleTimeString('zh-TW', { hour12: false })
-      : '—';
+    // 翻到以前的紀錄會跨好幾天：不是今天的前面加上日期
+    if (item.created_at) {
+      const at = new Date(item.created_at * 1000);
+      const clock = at.toLocaleTimeString('zh-TW', { hour12: false });
+      time.textContent = at.toDateString() === new Date().toDateString()
+        ? clock : `${at.getMonth() + 1}/${at.getDate()} ${clock}`;
+    } else {
+      time.textContent = '—';
+    }
 
     const status = document.createElement('td');
     status.className = 'status';

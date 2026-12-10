@@ -741,6 +741,11 @@ td.export { white-space: nowrap; }
 .remote-qr { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
 .remote-qr img { width: 160px; height: 160px; flex: none; background: #fff; border-radius: 8px; }
 .remote-qr p { margin: 0; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0 4px; }
+.pager[hidden] { display: none; }
+.pager button { width: auto; min-height: 40px; padding: 6px 16px; font-size: 14px; border-width: 2px; border-radius: 9px; }
+.pager button:disabled { opacity: .4; cursor: default; }
+.pager-at { min-width: 7em; text-align: center; font-size: 14px; font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .join-qr-host { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .join-qr-host img { width: 72px; height: 72px; flex: none; background: #fff; border-radius: 6px; }
 .join-qr-host p { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }

@@ -990,7 +990,8 @@ def _with_output_url(item: Dict[str, Any]) -> Dict[str, Any]:
 @app.route("/api/dev/generations", methods=["GET"])
 def dev_generation_list():
     limit = request.args.get("limit", 100, type=int)
-    return jsonify({"items": [_with_output_url(item) for item in list_runs(limit=limit)]})
+    offset = request.args.get("offset", 0, type=int)
+    return jsonify({"items": [_with_output_url(item) for item in list_runs(limit=limit, offset=offset)]})
 
 
 @app.route("/api/dev/generations/<request_id>", methods=["GET"])

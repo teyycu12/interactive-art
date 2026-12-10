@@ -618,7 +618,7 @@
       </div>
 
       <div id="sys-pane-history" role="tabpanel" aria-labelledby="sys-tab-history" hidden>
-        <p class="hint">每一次拍照生成角色的紀錄（含重拍），不分場次，只列最近 30 筆。</p>
+        <p class="hint">每一次拍照生成角色的紀錄（含重拍），不分場次，最新的在前，一頁 30 筆。</p>
         <p class="hint tiny" id="history-summary">讀取中…</p>
         <div class="table-wrap" id="history-wrap">
           <table id="history-table">
@@ -628,6 +628,12 @@
             <tbody id="history-body"></tbody>
           </table>
         </div>
+        <!-- 翻頁（2026-12-10）：一頁 30 筆，總頁數照「共幾次生成」算 -->
+        <nav class="pager" id="history-pager" aria-label="生成紀錄翻頁" hidden>
+          <button class="btn-ghost" id="history-prev">‹ 上一頁</button>
+          <span class="pager-at" id="history-page" aria-live="polite"></span>
+          <button class="btn-ghost" id="history-next">下一頁 ›</button>
+        </nav>
         <p class="hint tiny">「圖檔」下載角色圖片；「角色檔」可以把角色帶到別台電腦。</p>
         <p class="err" id="history-err" hidden></p>
         <p class="hint" id="history-empty" hidden>還沒有生成紀錄。</p>
