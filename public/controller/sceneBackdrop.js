@@ -60,6 +60,24 @@ export function sceneBackdrop(themeId) {
   return canvas;
 }
 
+/**
+ * 房間的一小塊（底圖座標 x, y, w, h），不畫分區地墊與名稱膠囊。紀念卡的合照用：
+ * 裁切後分區名稱常被切成半個字（「小站 PANTRY」），地墊也只露一角，看起來像髒污。
+ * 只配置裁切那麼大的畫布，不動手機視角快取的整張底圖。
+ * @returns {HTMLCanvasElement|null}
+ */
+export function roomCrop(themeId, x, y, w, h) {
+  const Scene = PIXEL_SCENES[themeId];
+  if (!Scene) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext('2d');
+  c.translate(-x, -y);
+  Scene.paintRoom(c, []);
+  return canvas;
+}
+
 
 /**
  * 走近道具多遠算「經過」。與大螢幕 PixelScene.updateAgents 相同（道具半徑 + 65），

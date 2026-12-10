@@ -212,9 +212,6 @@ const exact = {
   '重新進場': 'Rejoin',
   '今天的紀念卡': "Today's keepsake card",
   '存成紀念卡': 'Save as keepsake card',
-  '卡片尺寸': 'Card size',
-  '限時動態 9:16': 'Story 9:16',
-  '貼文 4:5': 'Post 4:5',
   '製作中…': 'Making…',
   '長按圖片可以直接存到相簿': 'Long-press the image to save it to your photos',
   '分享或儲存': 'Share or save',
@@ -226,11 +223,22 @@ const exact = {
   '個人！': 'people!',
   '今天我來過這裡！': 'I was here today!',
   '人格': 'Type',
-  '最常': 'Mostly',
   '在場': 'Stayed',
-  '狀態': 'Status',
-  '初次登場': 'First visit',
   '掃我看展': 'Scan to visit',
+  '互動紀錄': 'Interaction log',
+  '遇見': 'Met',
+  '互動': 'Interactions',
+  '人': 'people',
+  '次': 'times',
+  '時': 'h',
+  '分': 'min',
+  '擦身而過': 'Crossed paths',
+  '下次換你認識新朋友': 'Meet someone new next time',
+  // 新朋友圖鑑版（2026-12-10）
+  '今日收集的新朋友': 'New friends collected today',
+  '今天認識': 'Met today',
+  '在場時間': 'Time here',
+  '數位轉譯角色空間互動系統': 'Digital-translation character space',
 
   // ── 今天遇見的人 ──────────────────────────────────────
   '今天遇見的人': 'People you met today',
@@ -707,9 +715,7 @@ const patterns = [
 
   // 紀念卡（canvas，keepsake.js 直接呼叫 t()）
   ['{0} 的今天', "{0}'s day"],
-  ['{0} 小時 {1} 分', '{0} h {1} min'],
-  ['{0} 分鐘', '{0} min'],
-  ['{0} ×{1}', '{0} ×{1}', null, { needArgs: true }],
+  ['…還有 {0} 人', '…and {0} more'],
 
   // 賓果格子：自我介紹題 + 的人。放最後：「…的人」太寬，前面更具體的句子先比
   ['{0}的人', '{0}', null, { needArgs: true }],

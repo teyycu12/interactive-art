@@ -1742,63 +1742,56 @@ function closeLinks() {
 // 原本一按就直接跳分享選單或下載，看不到卡片長什麼樣；iPhone 下載還要開新分頁再長按。
 // 現在先在面板裡顯示成 <img>，長按就能存，下面再放分享鍵。
 const keepsakeSheet = $('#keepsake-sheet');
-let keepsakeFormat = 'story';
-/** 這次開面板畫好的卡：{ story?: {blob, url}, post?: {...} }。關面板時釋放 */
-let keepsakeCards = {};
+/** 這次開面板畫好的卡：{blob, url}。關面板時釋放 */
+let keepsakeCard = null;
 let keepsakeToken = 0;
 
 function openKeepsake(trigger) {
-  keepsakeCards = {};
   $('#keepsake-msg').hidden = true;
   keepsakeSheet.hidden = false;
   pushOverlay(keepsakeSheet, { onEscape: closeKeepsake, restoreTo: trigger });
-  showKeepsake(keepsakeFormat);
+  showKeepsake();
 }
 
 function closeKeepsake() {
   if (keepsakeSheet.hidden) return;
   keepsakeSheet.hidden = true;
   keepsakeToken += 1;   // 還在畫的那張畫完也不要塞回來
-  for (const card of Object.values(keepsakeCards)) URL.revokeObjectURL(card.url);
-  keepsakeCards = {};
+  if (keepsakeCard) URL.revokeObjectURL(keepsakeCard.url);
+  keepsakeCard = null;
   $('#kp-img').removeAttribute('src');
   popOverlay(keepsakeSheet);
 }
 
-async function showKeepsake(format) {
-  keepsakeFormat = format;
-  for (const b of keepsakeSheet.querySelectorAll('.kp-fmt')) b.setAttribute('aria-pressed', String(b.dataset.format === format));
+async function showKeepsake() {
   const img = $('#kp-img');
   const stage = $('#kp-stage');
   const share = $('#btn-keepsake-share');
-  stage.dataset.format = format;
   share.disabled = true;
-  let card = keepsakeCards[format];
-  if (!card) {
-    const token = ++keepsakeToken;
-    img.hidden = true;
-    $('#kp-wait').textContent = '製作中…';
-    $('#kp-wait').hidden = false;
-    stage.setAttribute('aria-busy', 'true');
-    try {
-      const canvas = await makeKeepsake({
-        name: displayName,
-        avatar: config,
-        persona: PERSONA_RESULT_MAP[personaAnswers?.resultId] ?? null,
-        peers: lastPeers,
-        minutes: minutesToday(),
-        eventName,
-        format,
-      });
-      const blob = await keepsakeBlob(canvas);
-      if (token !== keepsakeToken) return;   // 畫的時候切了尺寸或關了面板
-      card = keepsakeCards[format] = { blob, url: URL.createObjectURL(blob) };
-    } catch {
-      if (token !== keepsakeToken) return;
-      $('#kp-wait').textContent = '紀念卡沒做成，請關掉再試一次。';
-      stage.setAttribute('aria-busy', 'false');
-      return;
-    }
+  const token = ++keepsakeToken;
+  img.hidden = true;
+  $('#kp-wait').textContent = '製作中…';
+  $('#kp-wait').hidden = false;
+  stage.setAttribute('aria-busy', 'true');
+  let card;
+  try {
+    const canvas = await makeKeepsake({
+      name: displayName,
+      avatar: config,
+      persona: PERSONA_RESULT_MAP[personaAnswers?.resultId] ?? null,
+      peers: lastPeers,
+      minutes: minutesToday(),
+      eventName,
+      theme: stageTheme,
+    });
+    const blob = await keepsakeBlob(canvas);
+    if (token !== keepsakeToken) return;   // 畫的時候關了面板
+    card = keepsakeCard = { blob, url: URL.createObjectURL(blob) };
+  } catch {
+    if (token !== keepsakeToken) return;
+    $('#kp-wait').textContent = '紀念卡沒做成，請關掉再試一次。';
+    stage.setAttribute('aria-busy', 'false');
+    return;
   }
   img.src = card.url;
   img.hidden = false;
@@ -1808,7 +1801,7 @@ async function showKeepsake(format) {
 }
 
 async function shareKeepsake() {
-  const card = keepsakeCards[keepsakeFormat];
+  const card = keepsakeCard;
   if (!card) return;
   const btn = $('#btn-keepsake-share');
   btn.disabled = true;
@@ -1828,9 +1821,6 @@ function showKeepsakeMsg(text) {
   el.hidden = false;
 }
 
-keepsakeSheet.querySelectorAll('.kp-fmt').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.format !== keepsakeFormat) showKeepsake(b.dataset.format);
-}));
 $('#btn-keepsake-share').addEventListener('click', shareKeepsake);
 $('#btn-keepsake-close').addEventListener('click', closeKeepsake);
 keepsakeSheet.addEventListener('click', (e) => { if (e.target === keepsakeSheet) closeKeepsake(); });

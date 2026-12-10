@@ -2150,28 +2150,12 @@ body:has(#greet-invite:not([hidden])):has(#bingo-offer:not([hidden])) .toast { t
    卡片要整張看得到才知道要不要存：面板撐高、圖片依剩下的高度縮放，不要捲動才看得到下半張 */
 .keepsake-inner { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-height: 96dvh; }
 .keepsake-inner h2 { margin-bottom: 0; }
-.kp-formats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-right: 44px; }
-.kp-fmt {
-  min-height: 44px; padding: 6px 4px;
-  font-size: 13px; font-weight: 600;
-  border: 2px dashed var(--line);
-  background: var(--paper);
-  color: var(--ink-soft);
-  box-shadow: none;
-}
-.kp-fmt[aria-pressed="true"] {
-  border: 2.5px solid var(--ink);
-  background: var(--sunk);
-  color: var(--ink);
-  box-shadow: var(--drop-sm);
-}
 .kp-stage {
   flex: 1 1 auto; min-height: 0;
   display: flex; align-items: center; justify-content: center;
   /* 先佔住卡片的高度，畫好前後面板不會跳 */
   height: min(62dvh, calc((100vw - 40px) * 16 / 9));
 }
-.kp-stage[data-format="post"] { height: min(62dvh, calc((100vw - 40px) * 5 / 4)); }
 .kp-stage img {
   display: block; max-width: 100%; max-height: 100%;
   border-radius: 6px; box-shadow: var(--drop-sm);
