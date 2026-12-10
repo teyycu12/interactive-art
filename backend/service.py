@@ -260,12 +260,42 @@ _HEALTH_FAILURES = {"upstream_error", "upstream_unreachable", "upstream_timeout"
 # 實測就在快輪到時放棄了。等待期間不佔生成名額。
 _RETRY_BASE_S = 2.0
 _RETRY_MAX_S = 10.0
-# 一次 /generate 從收到到回應的總預算，必須小於互動層代理的 GENERATE_TIMEOUT_MS
-# （150 秒，從送出才開始算，見 server/generateQueue.js）—— 超過的話手機早就收到
+# 一次 /generate 從收到到回應的總預算，必須明顯小於互動層代理的 GENERATE_TIMEOUT_MS
+# （210 秒，從送出才開始算，見 server/generateQueue.js）—— 超過的話手機早就收到
 # 逾時，這裡卻還在生、還在付錢。
+#
+# 為什麼要留 50 秒以上的差（2026-12-10）：預算只決定「還要不要開始下一次生圖」，
+# 開始了的那一次擋不住 —— SDK 的 timeout 是 httpx 每個階段各算一次，不是整次的總時限，
+# 回來之後還有去背、切片。40 人實測就出現過 148 秒（預算 140），那時 Node 是 150 秒，
+# 手機收到逾時、圖照樣生完照樣收費。
+_NODE_GENERATE_TIMEOUT_S = 210.0
+_BUDGET_CEILING_S = _NODE_GENERATE_TIMEOUT_S - 50.0
 _GENERATE_BUDGET_S = float(os.environ.get("GENERATE_BUDGET_S") or 140)
 # 開始一次生圖前至少要留給它的秒數，與 garment_gen 的 API 逾時對齊（多留 5 秒給前後處理）
 _MIN_CALL_BUDGET_S = IMAGEGEN_TIMEOUT_S + 5.0
+
+
+def _sane_budget(budget: float, min_call: float, ceiling: float = _BUDGET_CEILING_S):
+    """把 .env 的總預算夾回能用的範圍，回傳 (預算, 問題說明或 None)。
+
+    兩種設定錯誤都不會報錯，只會讓現場整批失敗：
+    - 預算 ≤ 單次生圖要留的時間：每個請求一進來就 queue_timeout，一次 API 都沒打，全場進換裝
+    - 預算 > Node 逾時減掉餘裕：又回到「手機逾時、這裡還在付錢」
+    """
+    if budget > ceiling:
+        return ceiling, f"GENERATE_BUDGET_S={budget:g} 超過上限 {ceiling:g}（互動層 {_NODE_GENERATE_TIMEOUT_S:g} 秒就逾時），已改用 {ceiling:g}"
+    if min_call >= budget:
+        fixed = min(min_call + 10.0, ceiling)
+        if min_call >= fixed:
+            return budget, (f"IMAGEGEN_TIMEOUT_S 太長（需要 {min_call:g} 秒），總預算最多 {ceiling:g} 秒，"
+                            "每個生成請求都會直接 queue_timeout，請調小 IMAGEGEN_TIMEOUT_S")
+        return fixed, f"GENERATE_BUDGET_S={budget:g} 不夠一次生圖（需要 {min_call:g} 秒），已改用 {fixed:g}"
+    return budget, None
+
+
+_GENERATE_BUDGET_S, _budget_problem = _sane_budget(_GENERATE_BUDGET_S, _MIN_CALL_BUDGET_S)
+if _budget_problem:
+    _degraded("生成時限設定（.env）", ValueError(_budget_problem))
 
 
 def _normalize_gen_error(out: Any) -> Dict[str, Any]:

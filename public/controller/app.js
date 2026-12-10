@@ -1376,7 +1376,7 @@ async function takeScanResult(ticket) {
  * 才放棄，回 ticket_lost 讓人重拍；一直連不上則回 null。
  */
 async function recoverScanResult(ticket, onQueue) {
-  // 涵蓋最壞情況：排在隊尾（數分鐘）再加生成逾時（GENERATE_TIMEOUT_MS 150 秒）
+  // 涵蓋最壞情況：排在隊尾（數分鐘）再加生成逾時（GENERATE_TIMEOUT_MS 210 秒）
   const deadline = Date.now() + 8 * 60_000;
   while (Date.now() < deadline) {
     try {

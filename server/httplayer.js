@@ -184,7 +184,7 @@ function resolveStatic(urlPath) {
 const MAX_PHOTO_BYTES = 12 * 1024 * 1024;
 
 /** 生成走兩次外部 API（VLM + 生圖），比一般請求慢得多 */
-const GENERATE_TIMEOUT_MS = 150_000;
+const GENERATE_TIMEOUT_MS = 210_000;
 
 const DEFAULT_FALLBACK_COLORS = {
   skin: '#F4C08A', hair: '#4A2C1A', torso: '#8FA05E', legs: '#B7A98A',

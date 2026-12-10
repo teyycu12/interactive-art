@@ -1,3 +1,4 @@
+from pathlib import Path
 """生成服務的 HTTP 介面測試（整合計畫階段 1）。
 
 真正的生圖需要外部 API 金鑰，測試裡一律替換掉 —— 這裡要驗的是
@@ -758,7 +759,31 @@ class TestBackupModel:
 
 def test_api_timeout_fits_inside_the_budget():
     """生圖逾時拉長（2026-10-19 壓測：30 人同時每張 67–72 秒）後，一次完整的生圖
-    仍要塞得進總預算，總預算也要比手機那頭代理的 150 秒短。"""
+    仍要塞得進總預算，總預算也要比手機那頭代理的逾時短上一大截（開始了的那一次擋不住）。"""
     assert service.IMAGEGEN_TIMEOUT_S >= 90
     assert service._MIN_CALL_BUDGET_S > service.IMAGEGEN_TIMEOUT_S
-    assert service._MIN_CALL_BUDGET_S < service._GENERATE_BUDGET_S < 150
+    assert service._MIN_CALL_BUDGET_S < service._GENERATE_BUDGET_S <= service._NODE_GENERATE_TIMEOUT_S - 50
+
+
+def test_node_timeout_constant_matches_httplayer():
+    """Python 這邊記的互動層逾時要跟 server/httplayer.js 的 GENERATE_TIMEOUT_MS 一致，兩邊都不會報錯。"""
+    import re
+    js = (Path(service.REPO_ROOT) / "server" / "httplayer.js").read_text(encoding="utf-8")
+    m = re.search(r"const GENERATE_TIMEOUT_MS = ([\d_]+);", js)
+    assert m, "找不到 GENERATE_TIMEOUT_MS"
+    assert int(m.group(1).replace("_", "")) == int(service._NODE_GENERATE_TIMEOUT_S * 1000)
+
+
+def test_bad_env_budget_is_clamped_not_silently_broken():
+    ceiling = service._BUDGET_CEILING_S
+    # 預算比單次生圖短：調回能生一張
+    budget, problem = service._sane_budget(130, 141)
+    assert budget == 151 and problem
+    # 預算超過 Node 逾時的餘裕：夾到上限
+    budget, problem = service._sane_budget(500, 125)
+    assert budget == ceiling and problem
+    # 生圖逾時本身就太長：救不回來，但一定要報出來
+    _, problem = service._sane_budget(140, ceiling + 1)
+    assert problem and "IMAGEGEN_TIMEOUT_S" in problem
+    # 預設值沒有問題
+    assert service._sane_budget(140, 125) == (140, None)
