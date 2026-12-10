@@ -490,3 +490,50 @@ describe('主辦端的倒數與進度（2026-12-03）', () => {
   });
 });
 
+
+describe('伺服器重開（2026-12-10）', () => {
+  test('自動主持發的任務跑到一半重開：接回同一項，時限照原本的算，不會卡在 manual', () => {
+    const v = venue();
+    const ah = host(v);
+    ah.tick(100);                                   // 發出配對任務 m1，限時 10 秒
+    assert.deepEqual(v.missions, ['m1']);
+    const snap = JSON.parse(JSON.stringify(ah.snapshot(6_100)));   // 跑了 6 秒時存檔
+
+    // 重開：新的 AutoHost，場地上的任務已由快照還原成進行中
+    const ah2 = new AutoHost({ content: {
+      settings: SETTINGS, playlist: ah.playlist, quizPool: ah.quizPool, wordcloudPool: ah.wordcloudPool,
+    }, status: v.status, run: v.run });
+    ah2.restore(snap, 50_000);
+    ah2.tick(50_100);
+    assert.notEqual(ah2.view().phase, 'manual');
+    assert.deepEqual(v.missions, ['m1'], '還沒到時限，任務照跑');
+    ah2.tick(54_100);                               // 6 + 4 = 10 秒到
+    assert.deepEqual(v.missions, [], '時限到就由自動主持結算');
+    assert.equal(types(v).at(-1), 'HOST_CLOSE_MISSION');
+  });
+
+  test('舊格式快照（只有 enabled）照樣讀得回來', () => {
+    const v = venue();
+    const ah = host(v);
+    const ah2 = new AutoHost({ content: {
+      settings: SETTINGS, playlist: ah.playlist, quizPool: ah.quizPool, wordcloudPool: ah.wordcloudPool,
+    }, status: v.status, run: v.run });
+    ah2.restore({ enabled: true }, 0);
+    assert.equal(ah2.enabled, true);
+    ah2.tick(100);
+    assert.deepEqual(types(v), ['HOST_PUBLISH_MISSION']);
+  });
+
+  test('節目內容改過、對不上的那一項就丟掉，不會接錯', () => {
+    const v = venue();
+    const ah = host(v);
+    ah.tick(100);
+    const snap = ah.snapshot(1000);
+    snap.current.kind = 'quiz';                     // 假裝那個位置現在是別種
+    const ah2 = new AutoHost({ content: {
+      settings: SETTINGS, playlist: ah.playlist, quizPool: ah.quizPool, wordcloudPool: ah.wordcloudPool,
+    }, status: v.status, run: v.run });
+    ah2.restore(snap, 2000);
+    assert.equal(ah2.current, null);
+  });
+});

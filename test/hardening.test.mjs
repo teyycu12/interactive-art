@@ -239,3 +239,26 @@ describe('模擬時脈', () => {
     assert.equal(ticks, frozen, 'stop() 後仍有 tick 觸發');
   });
 });
+
+// ── 原型鍵不能繞過捏臉驗證（2026-12-10）────────────────────
+// HEAD_MAP['constructor'] 原本是 Object 函式（truthy），驗證通過，之後大螢幕、全場手機、
+// 主辦端名冊畫到這個人就丟例外。
+import { validateAvatarConfig as validateAvatarProto, ACCENT_COLORS as ACCENTS_PROTO, SKIN_TONES as SKINS_PROTO } from '../shared/avatars.js';
+import { COLOR_FAMILY_MAP as CF_PROTO } from '../shared/colorFamily.js';
+import { THEME_MAP as THEME_PROTO } from '../shared/themes.js';
+import { EMOTE_GLYPH as GLYPH_PROTO } from '../shared/protocol.js';
+
+test('捏臉外觀：原型鍵（constructor／toString／__proto__）一律不合法', () => {
+  for (const bad of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+    const cfg = {
+      head: bad, face: bad, body: bad, accentColor: ACCENTS_PROTO[0], skinTone: SKINS_PROTO[0],
+    };
+    assert.equal(validateAvatarProto(cfg).ok, false, `${bad} 不該通過`);
+  }
+});
+
+test('拿外部字串查的表：原型鍵查不到東西', () => {
+  for (const map of [CF_PROTO, THEME_PROTO, GLYPH_PROTO]) {
+    for (const k of ['constructor', 'toString', '__proto__']) assert.equal(map[k], undefined, k);
+  }
+});
