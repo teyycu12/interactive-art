@@ -40,6 +40,7 @@ test('不認得的欄位不會被帶進去（排行榜長度、廣播節流不�
 test('預設配分（2026-10-19）：任務只有「達標」一項，配對本身不給分', () => {
   assert.deepEqual(base, {
     quizCorrect: 10, quizSpeedBonus: 10, missionFinish: 10, bingoCell: 5, bingoLine: 20, bingoFull: 40, wordcloudAnswer: 5,
+    topicCorrect: 10,
   });
   assert.ok(!SCORING_FIELDS.some((f) => f.key === 'pairCompletion'));
   assert.equal(SCORING.pairCompletion, undefined);

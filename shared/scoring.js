@@ -18,6 +18,8 @@ export const SCORING_FIELDS = [
   { key: 'bingoLine', label: '賓果每連一線' },
   { key: 'bingoFull', label: '賓果全卡填滿' },
   { key: 'wordcloudAnswer', label: '回答文字雲（每個答案）' },
+  // 2026-12-10：同一對人（A 猜 B）整場只給第一次，見 server/index.js 的 handleTopicAnswer
+  { key: 'topicCorrect', label: '話題桌猜對（同一人只算第一次）' },
 ];
 
 /** 單項上限：再大就是打錯字（多按了一個 0），而且排行榜會被一題洗掉 */

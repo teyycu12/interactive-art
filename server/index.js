@@ -1236,8 +1236,9 @@ function handleTopicAnswer(ws, msg) {
   send(ws, EV.TOPIC_ACK, { round, kind, ok: r.ok, reason: r.reason });
   for (const v of r.reveals) {
     // 猜對加分：同一對人（猜的人 → 被猜的人）整場只有第一次（SCORING.topicCorrect）
-    let points = 0;
-    if (v.correct && !scores.hasAwarded(v.guesser, SCORE_SOURCES.TOPIC, v.target)) {
+    // 主持人把配分設成 0 時 points 送 null：手機就不提分數（不然會寫「這次不加分」，像是猜過這個人）
+    let points = SCORING.topicCorrect > 0 ? 0 : null;
+    if (points !== null && v.correct && !scores.hasAwarded(v.guesser, SCORE_SOURCES.TOPIC, v.target)) {
       points = SCORING.topicCorrect;
       award(v.guesser, points, { source: SCORE_SOURCES.TOPIC, ref: v.target });
     }
