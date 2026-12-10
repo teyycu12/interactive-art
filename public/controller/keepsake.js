@@ -6,7 +6,7 @@
  * 名單來自 server/encounters.js，伺服器已依關係深淺排好序。
  *
  * 版面（直式 9:16，設計稿 360×640，這裡全部 ×3 畫成 1080×1920）：
- *   藍色標頭（活動名稱＋橘色日期牌）→「今日收集的新朋友 N 人」→ 圖鑑格（每格 NO.xx、角色、名字）
+ *   藍色標頭（活動名稱＋橘色日期牌）→「今日遇見的新朋友 N 人」→ 圖鑑格（每格 NO.xx、角色、名字）
  *   → 深藍狀態框（自己的角色、名字、人格、三行互動紀錄）→ 右下角 PIXEL AIR。
  * 圖鑑格依人數排：1–3 人一排、4 人 2×2、5–9 人 3 欄、10 人以上 4 欄；超過 12 人最後一格寫「+N」。
  *
@@ -217,9 +217,9 @@ export async function makeKeepsake({ name, avatar, persona, peers, minutes = nul
 
   const headBottom = drawHead(g, eventName);
   const status = drawStatus(g, { name, mine, persona, named, minutes });
-  // 「今日收集的新朋友 N 人」
+  // 「今日遇見的新朋友 N 人」
   const barY = headBottom + 6 * S + 16 * S + 18 * S;
-  text(g, '今日收集的新朋友', 22 * S, barY, { size: 12, weight: 500, color: C.ink2 });
+  text(g, '今日遇見的新朋友', 22 * S, barY, { size: 12, weight: 500, color: C.ink2 });
   const unitW = text(g, '人', W - 22 * S, barY, { size: 12, weight: 500, color: C.ink2, align: 'right' });
   text(g, String(n), W - 22 * S - unitW - 3 * S, barY + S, { size: 18, weight: 900, color: C.blue, align: 'right' });
 

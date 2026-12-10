@@ -235,7 +235,7 @@ const exact = {
   '擦身而過': 'Crossed paths',
   '下次換你認識新朋友': 'Meet someone new next time',
   // 新朋友圖鑑版（2026-12-10）
-  '今日收集的新朋友': 'New friends collected today',
+  '今日遇見的新朋友': 'New friends met today',
   '今天認識': 'Met today',
   '在場時間': 'Time here',
   '數位轉譯角色空間互動系統': 'Digital-translation character space',
